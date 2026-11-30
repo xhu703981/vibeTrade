@@ -79,7 +79,7 @@ def test_buy_blocked_at_the_limit_but_selling_still_allowed():
     e.positions["M1"].last_ratio = 0.5
     e.positions["M1"].status = "open"
     s = e.create_action_card("sell", "M1", coin_number=1, sell_fraction=0.5, announce=False)
-    r = asyncio.run(e.respond(s.id, "approve", utterance="yes"))
+    r = asyncio.run(e.respond(s.id, "approve", code=s.code))
     assert r["ok"] and e.executed == [s.code]                             # de-risking is never blocked
 
 
@@ -93,8 +93,8 @@ def test_derisk_yes_but_buys_need_the_code():
     b = buy_card("47")
     e.cards[b.id] = b
     r = asyncio.run(e.respond(b.id, "approve", utterance="yes"))
-    assert r["ok"] is False and e.executed == []                          # a buy needs "approve" + its code
-    r = asyncio.run(e.respond(b.id, "approve", utterance="approve 47"))
+    assert r["ok"] is False and e.executed == []                          # spoken words cannot approve a buy
+    r = asyncio.run(e.respond(b.id, "approve", code="47"))
     assert r["ok"] and e.executed == ["47"]
 
 

@@ -111,8 +111,7 @@ def test_normal_swap_allowed(env):
 
 def test_normal_swap_with_jev(env):
     v, _ = _run(env, "normal swap + JEV", 5, 5, jev=JEVClient())
-    assert v.jev_risk is not None
-    assert v.decision == "allow", v.reasons
+    assert v.jev_risk is None and v.decision == "allow", v.reasons
 
 
 def test_set_authority_blocked(env):

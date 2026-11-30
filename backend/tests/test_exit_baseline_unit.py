@@ -93,7 +93,7 @@ async def test_engine_fill_takes_baseline_and_speaks_fee(eng):  # noqa: F811
             return PriceQuote(amount, int(amount * 1000 * 0.985), 5, "fork_profile", 0)   # 1.5% round trip
     eng.listener.ps = PS()
     c = await card(eng)
-    assert (await eng.respond(c.id, "approve", f"approve {c.code}"))["ok"]
+    assert (await eng.respond(c.id, "approve", code=c.code))["ok"]
     p = eng.positions[MINT]
     assert p.entry_exit_value == 9_850_000 and p.last_ratio == 1.0 and p.entry_liquidity == 5
     ev = eng.bus.of("trade_executed")[-1]
@@ -107,7 +107,7 @@ async def test_engine_fill_baseline_failure_falls_back_to_first_poll(eng):  # no
             raise RuntimeError("down")
     eng.listener.ps = PS()
     c = await card(eng)
-    assert (await eng.respond(c.id, "approve", f"approve {c.code}"))["ok"]
+    assert (await eng.respond(c.id, "approve", code=c.code))["ok"]
     p = eng.positions[MINT]
     assert p.exit_ref_per_token is None and "fees" not in eng.bus.of("trade_executed")[-1].speak
     assert decide_exit(p, PriceQuote(p.held_tokens, 9_000_000, 5, "t", 0), 1, ex()) is None

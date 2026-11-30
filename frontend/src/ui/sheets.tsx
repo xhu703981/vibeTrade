@@ -145,38 +145,45 @@ export function cardSentence(c: Card): string {
   return parts.join(" ");
 }
 
-/** Cards waiting for her yes: the code is the thing she answers, so it is the largest and the only amber. */
+function OrderCard(props: { card: Card; now: number; buttons: boolean; onApprove: (c: Card) => void; onReject: (c: Card) => void; realFunds?: boolean }) {
+  const c = props.card;
+  const left = secondsLeft(c, props.now);
+  const total = Math.max(1, c.expires_at - c.created_at);
+  const buy = !c.kind || c.kind === "buy";
+  const g = c.guard.decision;
+  const [typed, setTyped] = useState("");
+  const confirmed = props.buttons && typed === c.code;
+  return (
+    <article className="order" aria-label={`Card ${c.code}`}>
+      <div className="order-top">
+        <b className="order-code num">{c.code}</b>
+        <span className={`verdict ${DECISION_TONE[g] ?? ""}`}>{DECISION_LABEL[g] ?? g}</span>
+      </div>
+      <p className="order-what">{cardSentence(c)}</p>
+      {props.realFunds && <p className="order-note real-funds" data-testid="real-funds-note">Mainnet, real funds: approving sends a real Solana transaction. It can't be undone.</p>}
+      {buy && c.loss_worst_usdc != null && <p className="order-note">Worst case about {usdF(c.loss_worst_usdc)} if the price gaps past the stop.</p>}
+      {c.cap_note && <p className="order-note">{c.cap_note[0].toUpperCase() + c.cap_note.slice(1)}.</p>}
+      {c.warning && <p className="pick-worry pr-warn"><i aria-hidden />{c.warning}</p>}
+      {g !== "allow" && c.guard.reasons.length > 0 && <ul className="order-reasons">{c.guard.reasons.slice(0, 3).map((r, i) => <li key={i}>{r}</li>)}</ul>}
+      <GuardDetails key={`${c.id}:${c.guard.guard_run_id ?? "legacy"}`} runId={c.guard.guard_run_id} cardId={c.id} code={c.code} />
+      <label className="say-it">Type {c.code} to approve
+        <input aria-label={`Confirmation code for card ${c.code}`} inputMode="numeric" autoComplete="off"
+               maxLength={2} value={typed} onChange={(e) => setTyped(e.target.value.replace(/\D/g, "").slice(0, 2))} />
+      </label>
+      <div className="order-actions">
+        <button className="ghost-btn" onClick={() => props.onReject(c)}>Reject</button>
+        <button className="primary" disabled={!confirmed} onClick={() => props.onApprove(c)}>Approve {c.code}</button>
+      </div>
+      <div className="drain" role="timer" aria-label="Time left to approve"><span style={{ width: `${(100 * left) / total}%` }} /></div>
+    </article>
+  );
+}
+
 export function OrderSheet(props: { cards: Card[]; buttons: boolean; onApprove: (c: Card) => void; onReject: (c: Card) => void; realFunds?: boolean }) {
   const now = useNow(500);
   return (
     <div className="orders">
-      {props.cards.map((c) => {
-        const left = secondsLeft(c, now);
-        const total = Math.max(1, c.expires_at - c.created_at);
-        const buy = !c.kind || c.kind === "buy";
-        const g = c.guard.decision;
-        return (
-          <article key={c.id} className="order" aria-label={`Card ${c.code}`}>
-            <div className="order-top">
-              <b className="order-code num">{c.code}</b>
-              <span className={`verdict ${DECISION_TONE[g] ?? ""}`}>{DECISION_LABEL[g] ?? g}</span>
-            </div>
-            <p className="order-what">{cardSentence(c)}</p>
-            {props.realFunds && <p className="order-note real-funds" data-testid="real-funds-note">Mainnet, real funds: approving sends a real Solana transaction. It can't be undone.</p>}
-            {buy && c.loss_worst_usdc != null && <p className="order-note">Worst case about {usdF(c.loss_worst_usdc)} if the price gaps past the stop.</p>}
-            {c.cap_note && <p className="order-note">{c.cap_note[0].toUpperCase() + c.cap_note.slice(1)}.</p>}
-            {c.warning && <p className="pick-worry pr-warn"><i aria-hidden />{c.warning}</p>}
-            {g !== "allow" && c.guard.reasons.length > 0 && <ul className="order-reasons">{c.guard.reasons.slice(0, 3).map((r, i) => <li key={i}>{r}</li>)}</ul>}
-            <GuardDetails key={`${c.id}:${c.guard.guard_run_id ?? "legacy"}`} runId={c.guard.guard_run_id} cardId={c.id} code={c.code} />
-            <p className="say-it">Say “approve {c.code}” or “reject {c.code}”.</p>
-            <div className="order-actions">
-              <button className="ghost-btn" onClick={() => props.onReject(c)}>Reject</button>
-              <button className="primary" disabled={!props.buttons} onClick={() => props.onApprove(c)}>Approve {c.code}</button>
-            </div>
-            <div className="drain" role="timer" aria-label="Time left to approve"><span style={{ width: `${(100 * left) / total}%` }} /></div>
-          </article>
-        );
-      })}
+      {props.cards.map((c) => <OrderCard key={c.id} card={c} now={now} buttons={props.buttons} onApprove={props.onApprove} onReject={props.onReject} realFunds={props.realFunds} />)}
     </div>
   );
 }

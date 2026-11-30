@@ -63,7 +63,7 @@ async def sell_sim(mint: str, m: Mandate, rpc_url: str | None = None, upstream_u
         intent = build_buy_intent(m, w, mint, per_trade, int(b["outAmount"]))
         v, _ = await check_transaction(rpc, raw, intent, b)
         res.buy_guard = v.decision
-        if v.decision == "block":
+        if v.decision != "allow":
             res.reasons.append("buy blocked by guard: " + "; ".join(v.reasons)[:200])
             return res
         sig, err = await send_and_confirm(rpc, raw)
@@ -84,7 +84,7 @@ async def sell_sim(mint: str, m: Mandate, rpc_url: str | None = None, upstream_u
         sintent = build_sell_intent(m, w, mint, got, int(sb["outAmount"]), stop_loss=True)
         v, _ = await check_transaction(rpc, raw, sintent, sb)
         res.sell_guard = v.decision
-        if v.decision == "block":
+        if v.decision != "allow":
             res.reasons.append("sell blocked by guard: " + "; ".join(v.reasons)[:200])
             return res
         sig, err = await send_and_confirm(rpc, raw)

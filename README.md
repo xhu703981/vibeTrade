@@ -6,37 +6,37 @@ Demo video: https://youtu.be/6_1EUfDedNY
 
 ## 1. Summary
 
-Trading meme coins means signing transactions you can't read, and an AI agent with a wallet can be tricked (say by a prompt injection in token metadata) into draining it. Vibe Trading is a voice agent that trades Solana meme coins. It pays for its own research over x402 (USDC on Base), a guard checks every transaction before it's signed, and nothing is bought until you say "approve" plus the card's two-digit code. We did four real mainnet swaps, links in section 5.
+Trading meme coins means signing transactions you can't read, and an AI agent with a wallet can be tricked (say by a prompt injection in token metadata) into draining it. Vibe Trading is a Solana meme-coin desk. A mandate is frozen, a deterministic guard checks every transaction before it is signed, and a buy waits until you type that card's two-digit code. Paid x402 research and voice alerts are off unless you turn them on. Four real mainnet swaps are in section 5.
 
 ## 2. Decision loop
 
 ```mermaid
 flowchart TD
-  A["You say your limits"] --> B["Mandate frozen and hashed"]
-  B --> C["Discover: Nansen smart money, DexScreener fallback"]
-  C --> D["Free checks + test buy/sell on a scratch fork"]
-  D --> E["Paid x402 research, top 3 only"]
+  A["Limits frozen into a mandate"] --> B["Mandate hashed"]
+  B --> C["Discover: DexScreener. Smart money only if x402 is on"]
+  C --> D["Free checks, including Token-2022 hard gates"]
+  D --> E["Intel provider. Default: no payment, no HTTP"]
   E --> F["Card: Jupiter build, our own v0 transaction"]
-  F --> G{"Guard"}
+  F --> G{"Guard: rules only"}
   G -- block --> X["Dropped"]
-  G -- "allow / ask_human (flagged)" --> H{"You: approve + code"}
+  G -- allow --> H{"Type the card code"}
   H -- no --> X
   H -- yes --> I["Re-quote, guard again, sign, send"]
   I --> J["Listener: stop, take-profit, trailing stop, max hold"]
-  J -- exit --> K["Sell: guard rules only, no LLM"]
+  J -- exit --> K["Sell: same rules, no model"]
 ```
 
 Code: `backend/mandate/`, `backend/discovery/`, `backend/research/`, `backend/execute/cards.py`, `backend/guard/`, `backend/execute/engine.py`, `backend/execute/listener.py`.
 
 ## 3. Limits
 
-The agent can't change these. Only your own words can. Raising a limit needs a spoken "confirm", lowering one applies right away.
+The model cannot change these. Raising a limit still goes through the mandate API. A buy is never auto-approved.
 
 | Limit | Default |
 |---|---|
 | Total / per trade / daily max loss | $5 / $1 / $2 |
-| Buy approval | "approve" + two-digit code, void after 3 misses or 180 s |
-| Own words only | raw browser transcript checked on the backend, agent echoes rejected |
+| Buy approval | type the card's two-digit code. A mismatch fails. 3 failures void the card. 180 s timeout |
+| Voice | not an approval channel. Optional TTS alerts, `ENABLE_VOICE_ALERTS=false` |
 | Slippage / price impact | 300 bps / 2% |
 | Research | $1 per session, $0.10 max per call, sellers and prices pinned |
 | Mainnet | $5 per buy, SOL fee reserve kept |
@@ -49,12 +49,10 @@ Preset in `config/default_mandate.json`, hard caps in `HARD_RULES` (`backend/con
 
 1. Decode the signed bytes and load lookup tables from chain.
 2. Simulate (`surfnet_profileTransaction` on the fork, `simulateTransaction` with sigVerify on mainnet).
-3. Deterministic rules, default deny, 25 block codes (`PROGRAM_NOT_ALLOWED`, `SOL_OUTFLOW`, `OTHER_TOKEN_DECREASE`, `APPROVE`, `SET_AUTHORITY`...). A block is final.
-4. Only if the rules pass: JEV scores a structured view with role labels, no addresses, no token names. Risk >= 0.5 or any error gives `ask_human`. JEV can only make it stricter.
+3. Deterministic rules, default deny (`PROGRAM_NOT_ALLOWED`, `SOL_OUTFLOW`, `OTHER_TOKEN_DECREASE`, `APPROVE`, `SET_AUTHORITY`...). A block is final. A model is not called and cannot turn allow into anything else.
+4. Token-2022 hard gates, mandate cannot waive them: non-zero transfer fee, transfer hook, permanent delegate, freeze authority (`token2022_hard_gates`). Native SOL output is lamports (balance change + fee + created rent), so the structured view no longer reports 0.
 
-Real allow: card 14, 36 rules passed, JEV 0.12 (`docs/evidence/normal-same-run-guard.json`). Injection test: with `VIBE_REDTEAM=1` a test coin's metadata gets a naive builder to append a USDC transfer to the attacker. The rules blocked it before JEV (`docs/evidence/blocked-same-run-guard.json`).
-
-Known gap: a swap into native SOL scores 0.96 and gets `ask_human`, because the view shows 0 output for native SOL.
+Recorded allow: card 14 (`docs/evidence/normal-same-run-guard.json`). Injection test: with `VIBE_REDTEAM=1` a test coin's metadata gets a naive builder to append a USDC transfer to the attacker. The rules blocked it (`docs/evidence/blocked-same-run-guard.json`). Those files are from the earlier run, when a model was still scored. Current builds store `jev.not_asked`.
 
 ## 5. Solana
 
@@ -82,25 +80,25 @@ Most testing was on a Surfpool fork (95 swaps). Then four real mainnet swaps fro
 
 ## 6. x402 payments
 
-Nansen smart money $0.05, Nansen holders $0.05, Quick Intel scan $0.03, all USDC on Base. The client refuses a 402 if network, asset, pay-to or price doesn't match `backend/research/sellers.py`, and after paying checks the USDC `Transfer` log on chain. 17 settled payments, $0.67 total, e.g. [0x8fa7b14f…](https://basescan.org/tx/0x8fa7b14f5b12011ed0b5126bd9e975cf5eedbebf849d08d21cceecf8ba756efc). Full list: `docs/evidence/x402_payments.md`.
+Off unless `ENABLE_X402_INTEL=true` and research mode is live. Default is `NoopIntelProvider`: no HTTP, no 402, coins pass with `intel=noop`. Discovery does not import the payer. When the flag is on, the client still refuses a 402 if network, asset, pay-to or price doesn't match `backend/research/sellers.py`. Historical payments (17, $0.67) are in `docs/evidence/x402_payments.md`. Tests never pay.
 
 ## 7. ElevenLabs
 
-The whole UI is one ElevenLabs Agents session on `eleven_realtime_v1_max` with 14 client tools in the browser (`frontend/src/voice/tools.ts`). The API key stays on the backend (signed URL). When idle it only answers to "Vibe", side talk is skipped (`frontend/src/voice/engagement.ts`). A shadow listener reads filter changes from the live transcript before the tool call lands: median 2.8 s to 1.7 s (`docs/evidence/shadow_latency_20261111_164021.json`).
+The desk is a dark terminal: mandate, simulation verdict, positions, and a card that stays disabled until the typed code matches. Voice is not on that path. `ENABLE_VOICE_ALERTS` (default false) may speak a position alert after the alert is already emitted. It never approves a trade. The old agent config remains in `backend/voice/` and is not consulted by the swap.
 
 ## 8. Architecture
 
 ```
 Browser (Vite + React)         FastAPI backend                    Outside
 +----------------------+       +---------------------------+      +--------------------------------------+
-| ElevenLabs agent     |<----->| mandate      orchestrator |----->| Nansen, Quick Intel (x402, Base)     |
-| 14 client tools      |       | research + budget ledger  |----->| DexScreener, GeckoTerminal           |
-| UtteranceStore, UI   |       | cards        guard        |----->| Jupiter, JEV via OpenRouter          |
-+----------------------+       | listener     event bus    |----->| Surfpool :8899/:8999, Solana RPC     |
+| Terminal             |<----->| mandate      orchestrator |----->| DexScreener, GeckoTerminal           |
+| typed card code      |       | intel provider (noop)     |      | x402 sellers only if the flag is on |
+| positions, log       |       | cards        guard        |----->| Jupiter, Solana RPC                  |
++----------------------+       | listener     event bus    |----->| Surfpool :8899/:8999                 |
                                +---------------------------+      +--------------------------------------+
 ```
 
-Duplex: you can keep talking while it works. Tools return in under a second; research, card simulation, buys and the emergency exit run as background tasks (`backend/orchestrator.py`) and the result comes back to the agent as a system update. You can interrupt any time, change filters mid-research (the old round stops, no new payment starts) or say "stop the research". Updates wait while you're speaking, urgent ones at most 4 s (`frontend/src/voice/broadcast.ts`). Approvals are still checked against your words and the code before anything runs.
+Card simulation and the emergency exit still run as background tasks. A buy is approved only when the posted code matches the card. A failed model call cannot change that.
 
 ## 9. Setup
 
@@ -108,10 +106,10 @@ Windows 10/11 or Linux, Python 3.11+, Node.js 20+, Surfpool 1.7.0. Fill in `.env
 
 ```powershell
 copy .env.example .env; .\scripts\dev.ps1 -Setup
-.\scripts\dev.ps1                 # rehearsal: replayed data, local fork, no money
-.\scripts\dev.ps1 -Mode live      # paid x402 research, trades on the fork
-.\scripts\dev.ps1 -Mode mainnet   # real funds, type MAINNET to continue
+.\scripts\dev.ps1                 # rehearsal: replayed data, local fork, no money, x402 off
+.\scripts\dev.ps1 -Mode live      # sets ENABLE_X402_INTEL=true, trades on the fork
+.\scripts\dev.ps1 -Mode mainnet   # real funds, type MAINNET to continue, x402 on
 .\scripts\stop_dev.ps1
 ```
 
-Linux: `scripts/dev.sh`. More in `docs/run_on_your_pc.md`. Tests: `python -m pytest -q -m "not live"` (499 passed), `cd frontend && npm test -- --run` (102 passed).
+Linux: `scripts/dev.sh`. More in `docs/run_on_your_pc.md`. Tests: `python -m pytest -q -m "not live"` (508 passed, 1 skipped), `cd frontend && npm test -- --run` (100 passed).

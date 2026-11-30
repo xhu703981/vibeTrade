@@ -1,11 +1,7 @@
-"""Guard semantic layer (JEV): runs only after the rule layer allows; it can only upgrade allow to ask_human, never loosen.
+"""Structured view of a simulation. The view is an explanation of a verdict that is already final.
 
-JEV only sees structured fields (intent, balance deltas, program categories), never token names, descriptions or other external text.
-Addresses are replaced by role labels ("USDC" / "target token" / program name); in testing, raw base58 addresses made JEV give
-inflated risk on normal trades. The question is "is this an ordinary swap within the mandate" (P(safe)); risk = 1 - P(safe).
-Measured (M2, jev-1.14): normal swap P(safe) 0.79-0.88; other-token outflow / delegate approval 0.04-0.05.
-After the M5 SOL-field change (jev-1.14): normal PumpSwap buy risk 0.06-0.07; other-token outflow 0.94, delegate 0.92,
-output below min 0.92, overspend 0.93, fee over cap 0.74, extra SOL outflow 0.52 (the rule layer blocks that one deterministically anyway).
+Addresses are role labels. A model may be handed this text to phrase a sentence. It is not asked to score the trade,
+and nothing here is allowed to change allow or block.
 """
 from __future__ import annotations
 
@@ -13,10 +9,11 @@ import json
 from typing import Awaitable, Protocol
 
 from backend.config import USDC_MINT, WSOL_MINT
+from backend.guard.rules import received_amount
 from backend.guard.simulate import COMPUTE_BUDGET, SYSTEM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, SimResult
 from backend.trade.builder import TradeIntent
 
-SAFE_THRESHOLD = 0.5          # P(safe) below this -> ask_human
+SAFE_THRESHOLD = 0.5
 RISK_THRESHOLD = 1 - SAFE_THRESHOLD
 
 _PROGRAM_NAMES = {
@@ -45,7 +42,8 @@ def _mint_label(m: str, intent: TradeIntent) -> str:
 def build_state(sim: SimResult, intent: TradeIntent) -> str:
     deltas = dict(sim.token_deltas)
     spent = -deltas.pop(intent.input_mint, 0)
-    received = deltas.pop(intent.output_mint, 0)
+    received = received_amount(sim, intent)
+    deltas.pop(WSOL_MINT if intent.output_mint == WSOL_MINT else intent.output_mint, 0)
     others: dict[str, int] = {}
     for i, (m, d) in enumerate(deltas.items()):
         if d:
@@ -90,16 +88,7 @@ QUESTION = {
 }
 
 
-async def semantic_check(jev: AsksJEV, sim: SimResult, intent: TradeIntent) -> tuple[float, str]:
-    """Return (P(risk), note). P(risk) = 1 - P(safe)."""
-    from backend.guard import evidence
-    state = build_state(sim, intent)
-    evidence.observe(evidence.sent, state, QUESTION, RISK_THRESHOLD)
-    try:
-        p_safe = await jev.ask(state, "is_safe", QUESTION)
-    except Exception as exc:
-        evidence.observe(evidence.error, "jev", exc)
-        raise
-    risk = 1.0 - p_safe
-    evidence.observe(evidence.risk, risk)
-    return risk, f"JEV risk probability {risk:.2f}"
+def explain(sim: SimResult, intent: TradeIntent) -> str:
+    view = json.loads(build_state(sim, intent))
+    fx = view["simulated_effects_on_user_wallet"]
+    return f"Deterministic check passed: input spent {fx['input_spent']}, output received {fx['output_received']}."

@@ -41,14 +41,19 @@ describe("confirmation card", () => {
     expect((screen.getByRole("timer").firstChild as HTMLElement).style.width).toMatch(/%$/);
     expect(screen.getByText("Passed")).toHaveClass("up");
     expect(screen.getByRole("button", { name: "Approve 47" })).toBeDisabled();
-    expect(screen.getByText('Say "approve 47" or "reject 47"')).toBeInTheDocument();
+    expect(screen.getByText(/Type 47 to approve/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Confirmation code for card 47"), { target: { value: "47" } });
+    expect(screen.getByRole("button", { name: "Approve 47" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));
     expect(onReject).toHaveBeenCalled();
     expect(onApprove).not.toHaveBeenCalled();
   });
-  it("can approve when the button channel is on; buttons disappear after timeout", () => {
+  it("approves only after the matching code is typed; buttons disappear after timeout", () => {
     const onApprove = vi.fn();
     const { rerender } = render(<CardView card={card()} now={1100} buttonsEnabled onApprove={onApprove} onReject={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Approve 47" }));
+    expect(onApprove).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Confirmation code for card 47"), { target: { value: "47" } });
     fireEvent.click(screen.getByRole("button", { name: "Approve 47" }));
     expect(onApprove).toHaveBeenCalledWith(expect.objectContaining({ code: "47" }));
     rerender(<CardView card={card()} now={1200} buttonsEnabled onApprove={onApprove} onReject={() => {}} />);

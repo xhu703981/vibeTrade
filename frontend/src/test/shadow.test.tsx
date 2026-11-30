@@ -1,6 +1,4 @@
-import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HearingStrip } from "../App";
 import { PARTIAL_DEBOUNCE_MS, ShadowStream } from "../voice/shadow";
 
 describe("ShadowStream", () => {
@@ -42,15 +40,3 @@ describe("ShadowStream", () => {
   });
 });
 
-describe("HearingStrip", () => {
-  it("shows Listening while she talks and the staged reading; hides old readings", () => {
-    const at = 1000;
-    const { rerender } = render(<HearingStrip hearing={{ kind: "filter_change", label: "market cap < $300k", final: false, at }}
-                                              talking={() => true} now={() => (at + 1) * 1000} />);
-    expect(screen.getByText("Listening…")).toBeTruthy();
-    expect(screen.getByText("Hearing: market cap < $300k…")).toBeTruthy();
-    rerender(<HearingStrip hearing={{ kind: "filter_change", label: "market cap < $300k", final: false, at }}
-                           talking={() => false} now={() => (at + 30) * 1000} />);
-    expect(screen.queryByLabelText("Shadow listener")).toBeNull();
-  });
-});

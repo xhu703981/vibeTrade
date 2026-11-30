@@ -12,7 +12,8 @@ from solders.keypair import Keypair
 from backend.discovery import dexscreener as dsmod
 from backend.discovery.dexscreener import Candidate, DexScreener, PairInfo, pick_main_pair, sanitize_pair, sanitize_symbol, valid_mint
 from backend.discovery.free_checks import (PUMPSWAP_PROGRAM, RAYDIUM_CPMM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, check_mint,
-                                           check_market, lp_kind, lp_safe_fraction, parse_mint, parse_pool, PoolInfo)
+                                           check_market, lp_kind, lp_safe_fraction, parse_mint, parse_pool, PoolInfo,
+                                           token2022_hard_gates)
 from scripts.m3_run import smoke_mandate
 
 FIX = json.loads((Path(__file__).parent / "fixtures" / "onchain_accounts.json").read_text(encoding="utf-8"))
@@ -80,6 +81,28 @@ def test_transfer_fee_uses_max_of_older_and_newer():
     assert any("50 bps" in x for x in r)
 
 
+def test_hard_gate_nonzero_transfer_fee():
+    codes = [c for c, _ in token2022_hard_gates(parse_mint(t22([fee_ext(0, 50)]), TOKEN_2022_PROGRAM))]
+    assert codes == ["TRANSFER_FEE"]
+    assert token2022_hard_gates(parse_mint(t22([fee_ext(0, 0)]), TOKEN_2022_PROGRAM)) == []
+
+
+def test_hard_gate_transfer_hook():
+    codes = [c for c, _ in token2022_hard_gates(parse_mint(t22([(14, b"\0" * 32 + pk())]), TOKEN_2022_PROGRAM))]
+    assert codes == ["TRANSFER_HOOK"]
+
+
+def test_hard_gate_permanent_delegate():
+    codes = [c for c, _ in token2022_hard_gates(parse_mint(t22([(12, pk())]), TOKEN_2022_PROGRAM))]
+    assert codes == ["PERMANENT_DELEGATE"]
+
+
+def test_hard_gate_freeze_authority():
+    mi = parse_mint(mint_bytes(freeze=pk()), TOKEN_PROGRAM)
+    assert [c for c, _ in token2022_hard_gates(mi)] == ["FREEZE_AUTHORITY"]
+    assert token2022_hard_gates(parse_mint(mint_bytes(), TOKEN_PROGRAM)) == []
+
+
 @pytest.mark.parametrize("etype,val,word", [
     (14, b"\0" * 32 + pk(), "TransferHook"),
     (12, pk(), "PermanentDelegate"),
@@ -98,6 +121,24 @@ def test_default_account_state_frozen_banned_initialized_ok():
 
 def test_unknown_extension_fails():
     assert any("unknown" in x for x in check_mint(parse_mint(t22([(999, b"\0" * 4)]), TOKEN_2022_PROGRAM), M))
+
+
+def test_discovery_pipeline_does_not_reference_payments():
+    from backend.discovery import pipeline as pipe
+    src = open(pipe.__file__, encoding="utf-8").read()
+    assert "x402" not in src and "ResearchPayer" not in src and "402" not in src
+
+
+async def test_noop_intel_never_calls_a_payer():
+    from backend.research.provider import NoopIntelProvider
+    called = []
+
+    class P:
+        async def buy(self, *a, **k):
+            called.append(a)
+
+    rows = await NoopIntelProvider().research([{"mint": "m", "symbol_display": "Z"}], None, payer=P())
+    assert called == [] and rows[0].status == "pass" and rows[0].facts == {"intel": "noop"} and rows[0].spend == []
 
 
 def test_bad_mint_data_raises():

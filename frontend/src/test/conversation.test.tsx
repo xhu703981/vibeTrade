@@ -1,37 +1,47 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Conversation, pinnedHeight, pinnedIndex } from "../App";
+import { Terminal } from "../App";
+import type { AppState, Card, Position } from "../types";
 
-const L = (who: "user" | "agent", text: string, at: number) => ({ who, text, at }) as any;
+const card = (): Card => ({
+  id: "c1", code: "47", mint: "M", symbol_display: "GATO", amount_usdc: 10, expected_out: 1, metrics: {},
+  sim: { token_out: 1, usdc_in: 10_000_000, sol_change_lamports: -5000, price_impact_pct: 0.1 },
+  guard: { decision: "allow", reasons: [], jev_risk: null }, created_at: 1, expires_at: 2, status: "pending", seconds_left: 60,
+});
 
-describe("Conversation with a phone sheet open", () => {
-  const lines = [L("agent", "Three coins look tradeable.", 1),
-                 L("agent", "Top 10 wallets hold 36 percent, near your 40 percent limit. Still want it on the list?", 2)];
+const position = (): Position => ({
+  mint: "M", symbol_display: "GATO", ticker: "GATO", status: "open", entry_usdc: 10_000_000,
+  held_tokens: 1, initial_tokens: 1, realized_usdc: 0, peak_ratio: 1, last_ratio: 1, feed_down: false, sells: [],
+});
 
-  it("keeps Vibe's latest line, even when she spoke after it", () => {
-    expect(pinnedIndex(lines)).toBe(1);
-    expect(pinnedIndex([...lines, L("user", "hmm", 3)])).toBe(1);
-    expect(pinnedIndex([L("user", "hello", 1)])).toBe(0);
+function state(): AppState {
+  return {
+    phase: "monitoring",
+    modes: { discovery: "replay", research: "cache", ui_buttons: true },
+    mandate: { mandate_id: "abc12345ffff", hash: "h", expires_at: "2026-01-01" },
+    mandate_session: { frozen: true, mandate: { body: { budget: { total_budget_usdc: 100, per_trade_cap_usdc: 10 }, risk: { stop_loss_pct: 20 } } } },
+    candidates: [], research: [], spend: null, topup: null, voice_configured: false,
+    engine: { wallet: "w", spent_usdc: 0, cards: [card()], positions: [position()], trades: [] },
+  };
+}
+
+describe("trading terminal", () => {
+  it("shows the strategy, the simulation verdict, and the open position", () => {
+    render(<Terminal state={state()} connected />);
+    expect(screen.getByLabelText("Strategy")).toBeTruthy();
+    expect(screen.getByText("monitoring")).toBeTruthy();
+    expect(screen.getByText("allow")).toBeTruthy();
+    expect(screen.getAllByText("GATO").length).toBeGreaterThan(0);
+    expect(screen.getByText("1")).toBeTruthy();
   });
 
-  it("makes room for the whole line, at most three lines", () => {
-    const lh = 26.1;                                   // t-lg 18px x lh-text 1.45
-    expect(pinnedHeight(lh, 52.2)).toBe(53);           // two lines: all of it
-    expect(pinnedHeight(lh, 78.3)).toBe(79);           // three lines: all of it
-    expect(pinnedHeight(lh, 130)).toBe(79);            // five lines: three, the rest scrolls
-  });
-
-  it("marks only the pinned line and leaves the desktop list alone", () => {
-    const withReply = [...lines, L("user", "hmm", 3)];
-    const { container, rerender } = render(<div className="vt"><Conversation lines={withReply} asking connected configured pin /></div>);
-    const ol = container.querySelector("ol.conv")!;
-    expect(ol.classList.contains("pin")).toBe(true);
-    const pinned = container.querySelectorAll("li.pinned");
-    expect(pinned.length).toBe(1);
-    expect(pinned[0].textContent).toContain("near your 40 percent limit");
-    rerender(<div className="vt"><Conversation lines={withReply} asking connected configured /></div>);
-    expect(container.querySelector("ol.conv")!.classList.contains("pin")).toBe(false);
-    expect(container.querySelectorAll("li.pinned").length).toBe(0);
-    expect((container.querySelector(".vt") as HTMLElement).style.getPropertyValue("--sheet-top")).toBe("");
+  it("shows an unset mandate without a card", () => {
+    const empty = state();
+    empty.mandate = null;
+    empty.engine = { wallet: "w", spent_usdc: 0, cards: [], positions: [], trades: [] };
+    render(<Terminal state={empty} connected={false} />);
+    expect(screen.getByText("not set")).toBeTruthy();
+    expect(screen.getByText("0")).toBeTruthy();
+    expect(screen.queryByText("allow")).toBeNull();
   });
 });

@@ -24,23 +24,23 @@ PY="${PY:-.venv/bin/python}"
 mkdir -p logs
 
 if [ "$MODE" = "mainnet" ]; then
-  export VT_NETWORK=mainnet VIBE_DISCOVERY=live VIBE_RESEARCH="${VIBE_RESEARCH:-live}"
+  export VT_NETWORK=mainnet VIBE_DISCOVERY=live VIBE_RESEARCH="${VIBE_RESEARCH:-live}" ENABLE_X402_INTEL=true
   echo "!!! MAINNET REAL FUNDS: every approved card sends a real Solana mainnet swap; ceiling \$${VT_MAINNET_MAX_TRADE_USD:-5} per trade; research=$VIBE_RESEARCH"
   read -r -p "Continue with real money? Type MAINNET: " ans
   [ "$ans" = "MAINNET" ] || { echo "cancelled"; exit 1; }
 elif [ "$MODE" = "live" ]; then
   export VT_NETWORK=fork
-  export VIBE_DISCOVERY=live VIBE_RESEARCH=live
+  export VIBE_DISCOVERY=live VIBE_RESEARCH=live ENABLE_X402_INTEL=true
   echo "WARNING live mode: paid research spends real USDC from the Base research wallet (at most \$0.08 per coin, never more than the mandate research budget)."
   read -r -p "Continue? Type yes: " ans
   [ "$ans" = "yes" ] || { echo "cancelled"; exit 1; }
 else
   export VT_NETWORK=fork
-  export VIBE_DISCOVERY="${VIBE_DISCOVERY:-replay}" VIBE_RESEARCH="${VIBE_RESEARCH:-cache}"
+  export VIBE_DISCOVERY="${VIBE_DISCOVERY:-replay}" VIBE_RESEARCH="${VIBE_RESEARCH:-cache}" ENABLE_X402_INTEL=false
 fi
 export VIBE_UI_BUTTONS="${VIBE_UI_BUTTONS:-1}"
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8   # same as dev.ps1: UTF-8 files and logs regardless of locale
-echo "mode: discovery=$VIBE_DISCOVERY research=$VIBE_RESEARCH ui_buttons=$VIBE_UI_BUTTONS"
+echo "mode: discovery=$VIBE_DISCOVERY research=$VIBE_RESEARCH x402=$ENABLE_X402_INTEL ui_buttons=$VIBE_UI_BUTTONS"
 
 scripts/start_surfpool.sh
 if [ "$VT_NETWORK" = "mainnet" ]; then

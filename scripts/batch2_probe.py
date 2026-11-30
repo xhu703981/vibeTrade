@@ -172,7 +172,7 @@ async def probe_cd() -> bool:
             else:
                 cobj = next(c for c in eng.cards.values() if c.code == summary["code"])
                 ok("d-jup-card", f"card {cobj.code} kind={cobj.kind} ticker={cobj.ticker} amount={cobj.amount_usdc} coin={cobj.coin_number}")
-                ar = await eng.respond(cobj.id, "approve", f"approve {cobj.code}", channel="voice")
+                ar = await eng.respond(cobj.id, "approve", code=cobj.code)
                 if ar.get("ok") and cobj.status == "executed":
                     pos = eng.positions.get(MAJORS["JUP"])
                     ok("d-jup-fill", f"approve {cobj.code} -> {ar.get('status')} held={getattr(pos, 'held_tokens', None)}")
@@ -199,7 +199,7 @@ async def probe_cd() -> bool:
         else:
             card = r["cards"][0]
             ok("c-sell-half-card", f"card {card['code']} fraction={card.get('sell_fraction')}")
-            ar = await eng.respond(card["id"], "approve", f"approve {card['code']}", channel="voice")
+            ar = await eng.respond(card["id"], "approve", code=card["code"])
             pos2 = eng.positions.get(pos.mint)
             if ar.get("ok") and pos2 and 0 < pos2.held_tokens < held0 and pos2.status == "open":
                 ok("c-sell-half-fill", f"held {held0} -> {pos2.held_tokens}, still monitored ({pos2.status})")
@@ -219,7 +219,7 @@ async def probe_cd() -> bool:
         else:
             card = r["cards"][0]
             ok("c-be-card", f"card {card['code']} adjust={card.get('adjust')}")
-            ar = await eng.respond(card["id"], "approve", f"approve {card['code']}", channel="voice")
+            ar = await eng.respond(card["id"], "approve", code=card["code"])
             pos = eng.positions.get(pos.mint)
             if ar.get("ok") and pos and pos.stop_loss_pct == 0.0:
                 ok("c-be-applied", f"stop_loss_pct={pos.stop_loss_pct} (break-even); listener will use this override")

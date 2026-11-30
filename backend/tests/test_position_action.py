@@ -59,11 +59,11 @@ async def test_sell_adjust_approve_skips_buy_amount(tmp_path):
 
     e._execute_sell = fake_sell
     c = e.create_action_card("sell", mint, coin_number=1, sell_fraction=0.5, announce=False)
-    r = await e.respond(c.id, "approve", f"approve {c.code}")
+    r = await e.respond(c.id, "approve", code=c.code)
     assert r["ok"] and r.get("status") == "executed" and pos.held_tokens == 500
 
     c2 = e.create_action_card("adjust_exit", mint, coin_number=1, adjust={"break_even": True}, announce=False)
-    r2 = await e.respond(c2.id, "approve", f"approve {c2.code}")
+    r2 = await e.respond(c2.id, "approve", code=c2.code)
     assert r2["ok"] and r2.get("status") == "executed"
     assert pos.stop_loss_pct == 0.0
     # listener uses 0.0 as break-even (not "no stop")

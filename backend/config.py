@@ -95,6 +95,20 @@ def is_mainnet() -> bool:
     return network() == "mainnet"
 
 
+def _flag(name: str) -> bool:
+    return (os.environ.get(name) or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def voice_alerts_enabled() -> bool:
+    """Optional TTS. Off unless ENABLE_VOICE_ALERTS is set. Never read inside a trade decision."""
+    return _flag("ENABLE_VOICE_ALERTS")
+
+
+def x402_enabled() -> bool:
+    """Paid research. Off unless ENABLE_X402_INTEL is set. Tests and rehearsal do not pay."""
+    return _flag("ENABLE_X402_INTEL")
+
+
 def mainnet_rpc_url() -> str:
     """The mainnet RPC: SOLANA_RPC_URL (full URL or Helius key) or the public endpoint. Never logged."""
     return normalize_rpc_url(_env("SOLANA_RPC_URL")) or MAINNET_PUBLIC_RPC

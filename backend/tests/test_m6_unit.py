@@ -125,8 +125,9 @@ def test_agent_config_tools_match_frontend():
         assert not any("\u4e00" <= ch <= "\u9fff" for ch in txt)
     import pathlib
     src = (pathlib.Path(__file__).resolve().parents[2] / "frontend/src/App.tsx").read_text(encoding="utf-8")
-    for n in names:
-        assert f'useConversationClientTool("{n}"' in src
+    assert "useConversationClientTool" not in src and "@elevenlabs/react" not in src
+    for path in ("/cards/", "/desk/order", "/desk/skip", "/emergency-exit"):
+        assert path in src
 
 
 # ---------------- signed URL ----------------
@@ -421,9 +422,10 @@ def test_full_flow_text_path(client):
     for bad_u in (f"approve {wrong}", "approve", f"don't approve {code}", f"do not approve {code}", f"yes {code}"):
         r = c.post("/voice/card-respond", json={"action": "approve", "code": code, "utterance": bad_u}).json()
         assert r["ok"] is False, bad_u
+    assert c.post("/voice/card-respond", json={"action": "approve", "utterance": f"Approve {code}."}).json()["ok"] is False
     c.holder["engine"].exec_delay = 0.3
-    r = c.post("/voice/card-respond", json={"action": "approve", "utterance": f"Approve {code}."}).json()   # single card: found without a code
-    assert r == {"ok": True, "status": "approved", "executing": True, "code": code}     # words + code checked now; the swap runs on
+    r = c.post("/voice/card-respond", json={"action": "approve", "code": code, "utterance": f"Approve {code}."}).json()
+    assert r == {"ok": True, "status": "approved", "executing": True, "code": code}
     assert "trade_executed" not in types(c) and c.get("/agent/status").json()["working_on"] == [f"executing card {code}"]
     wait(c, lambda: "trade_executed" in types(c))
     assert c.post("/voice/card-respond", json={"action": "approve", "code": "99", "utterance": "approve 99"}).json()["ok"] is False
@@ -562,7 +564,8 @@ def test_desk_multi_order_any_number_of_coins(client):
     r = c.post("/desk/order", json={"channel": "button", "wait": True, "orders": [{"coin_number": 3, "amount_usdc": 2}]}).json()
     assert r["ok"] and r["cards"][0]["amount_usdc"] == 2
     o.ui_buttons = False
-    assert "not enabled" in c.post("/desk/order", json={"channel": "button", "orders": [{"coin_number": 2, "amount_usdc": 2}]}).json()["reason"]
+    r = c.post("/desk/order", json={"channel": "button", "orders": [{"coin_number": 2, "amount_usdc": 2}]}).json()
+    assert r["ok"] and r["status"] == "building_cards"
 
 
 def r_cards(c):

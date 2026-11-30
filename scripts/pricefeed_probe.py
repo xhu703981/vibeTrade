@@ -85,7 +85,7 @@ async def main() -> None:
                  "refresh": bool(getattr(eng.listener.ps, "refresh", False)), "live_trigger": a.live_trigger}
     card = await eng.create_card(a.mint, a.usd, None, a.symbol, a.pool)
     assert card, "no card"
-    r = await eng.respond(card.id, "approve", f"approve {card.code}")
+    r = await eng.respond(card.id, "approve", code=card.code)
     assert r.get("ok"), r
     pos = eng.positions[a.mint]
     print(f"{ts()}  bought {pos.held_tokens} base units for {pos.entry_usdc / 1e6:.6f} USDC on the fork")

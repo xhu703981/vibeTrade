@@ -87,22 +87,35 @@ def parse_mint(data: bytes, owner: str) -> MintInfo:
     return mi
 
 
+def token2022_hard_gates(mi: MintInfo) -> list[tuple[str, str]]:
+    """Unconditional blocks. A mandate cannot waive these."""
+    out: list[tuple[str, str]] = []
+    if mi.freeze_authority is not None:
+        out.append(("FREEZE_AUTHORITY", "freeze authority not revoked (holder accounts can be frozen)"))
+    fee = mi.extensions.get("TransferFeeConfig") or {}
+    bps = int(fee.get("max_bps") or 0)
+    if bps > 0:
+        out.append(("TRANSFER_FEE", f"transfer tax {bps} bps above the cap of 0 bps"))
+    if "TransferHook" in mi.extensions:
+        out.append(("TRANSFER_HOOK", "forbidden Token-2022 extension TransferHook"))
+    if "PermanentDelegate" in mi.extensions:
+        out.append(("PERMANENT_DELEGATE", "forbidden Token-2022 extension PermanentDelegate"))
+    return out
+
+
 def check_mint(mi: MintInfo, m: Mandate) -> list[str]:
     f = m.body.filters
-    r = []
+    r = [msg for _code, msg in token2022_hard_gates(mi)]
     if f.require_mint_revoked and mi.mint_authority is not None:
         r.append("mint authority not revoked (unlimited supply possible)")
-    if f.require_freeze_revoked and mi.freeze_authority is not None:
-        r.append("freeze authority not revoked (holder accounts can be frozen)")
     banned = set(f.banned_extensions) | SYSTEM_BANNED_EXT
+    covered = {"TransferFeeConfig", "TransferHook", "PermanentDelegate"}
     for name, info in mi.extensions.items():
+        if name in covered:
+            continue
         if name == "DefaultAccountState":
             if info.get("state") == 2 and "DefaultAccountStateFrozen" in banned:
                 r.append("Token-2022 extension DefaultAccountState=Frozen (new accounts frozen by default)")
-            continue
-        if name == "TransferFeeConfig":
-            if info.get("max_bps", 10_000) > f.max_transfer_fee_bps:
-                r.append(f"transfer tax {info.get('max_bps')} bps above the cap of {f.max_transfer_fee_bps} bps")
             continue
         if name in banned:
             r.append(f"forbidden Token-2022 extension {name}")

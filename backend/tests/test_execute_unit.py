@@ -175,11 +175,11 @@ async def test_wrong_code_keeps_pending_then_voids_after_3(eng):
 
 async def test_approve_executes_once_and_opens_position(eng):
     c = await card(eng)
-    r = await eng.respond(c.id, "approve", f"approve {c.code}")
+    r = await eng.respond(c.id, "approve", code=c.code)
     assert r["ok"] and c.status == "executed" and eng.st["sends"] == 1
     p = eng.positions[MINT]
     assert p.entry_usdc == 10_000_000 and p.initial_tokens == 10_000 and eng.spent_usdc == 10
-    r2 = await eng.respond(c.id, "approve", f"approve {c.code}")
+    r2 = await eng.respond(c.id, "approve", code=c.code)
     assert not r2["ok"] and eng.st["sends"] == 1
 
 
@@ -188,7 +188,7 @@ async def test_background_approve_checks_words_now_and_swaps_after(eng):
     c = await card(eng)
     bad = await eng.respond(c.id, "approve", "approve", background=True)          # no code: refused at once, nothing runs
     assert not bad["ok"] and eng.st["sends"] == 0 and not eng._exec_tasks
-    r = await eng.respond(c.id, "approve", f"approve {c.code}", background=True)
+    r = await eng.respond(c.id, "approve", code=c.code, background=True)
     assert r == {"ok": True, "status": "approved", "executing": True, "code": c.code}
     assert c.status == "approved" and eng.in_flight() == [c]
     await asyncio.gather(*list(eng._exec_tasks))
@@ -202,7 +202,7 @@ async def test_background_swap_crash_is_loud_never_silent(eng):
     async def boom(card, amount):
         raise RuntimeError("rpc went away")
     eng._execute = boom
-    await eng.respond(c.id, "approve", f"approve {c.code}", background=True)
+    await eng.respond(c.id, "approve", code=c.code, background=True)
     await asyncio.gather(*list(eng._exec_tasks), return_exceptions=True)
     ev = eng.bus.of("trade_failed")[-1]
     assert ev.loud and c.code in ev.speak and c.status == "failed"
@@ -213,7 +213,7 @@ async def test_reject_and_timeout_need_no_verification(eng):
     assert (await eng.respond(c.id, "reject"))["ok"] and c.status == "rejected"
     c2 = await card(eng)
     c2.expires_at = time.time() - 1
-    r = await eng.respond(c2.id, "approve", f"approve {c2.code}")
+    r = await eng.respond(c2.id, "approve", code=c2.code)
     assert not r["ok"] and c2.status == "expired" and eng.bus.of("card_expired") and eng.st["sends"] == 0
 
 
@@ -238,49 +238,49 @@ async def test_codes_not_reused_after_expiry(eng):
 
 async def test_modify_within_mandate(eng):
     c = await card(eng)
-    r = await eng.respond(c.id, "modify", f"change {c.code} to 11", amount_usdc=11)  # per-trade cap is 10
+    r = await eng.respond(c.id, "modify", amount_usdc=11, code=c.code)  # per-trade cap is 10
     assert not r["ok"] and "per-trade cap" in r["reason"] and c.status == "pending"
-    r = await eng.respond(c.id, "modify", f"change {c.code} to 5", amount_usdc=5)
+    r = await eng.respond(c.id, "modify", amount_usdc=5, code=c.code)
     assert r["ok"] and eng.positions[MINT].entry_usdc == 5_000_000
 
 
-async def test_button_channel_flag(eng):
+async def test_explicit_code_approves_and_a_mismatch_does_not(eng):
     c = await card(eng)
-    assert not (await eng.respond(c.id, "approve", channel="button", code=c.code))["ok"]
-    eng.ui_button_enabled = True
-    assert not (await eng.respond(c.id, "approve", channel="button", code="00"))["ok"]
-    assert (await eng.respond(c.id, "approve", channel="button", code=c.code))["ok"]
+    assert not (await eng.respond(c.id, "approve", channel="api"))["ok"]
+    assert not (await eng.respond(c.id, "approve", channel="api", code="00"))["ok"]
+    assert c.status == "pending" and eng.st["sends"] == 0
+    assert (await eng.respond(c.id, "approve", channel="api", code=c.code))["ok"]
 
 
 async def test_reprice_over_5pct_voids_and_reasks(eng):
     c = await card(eng)
     eng.st["out"] = 940   # now 6% fewer tokens per dollar
-    r = await eng.respond(c.id, "approve", f"approve {c.code}")
+    r = await eng.respond(c.id, "approve", code=c.code)
     assert r["status"] == "voided" and c.status == "voided" and eng.st["sends"] == 0
     new = eng.cards[r["new_card"]["id"]]
     assert new.code != c.code and new.status == "pending" and eng.bus.of("card_voided")
     eng.st["out"] = 960
     c3 = await card(eng)
     eng.st["out"] = 1000  # within 4% executes as usual
-    assert (await eng.respond(c3.id, "approve", f"approve {c3.code}"))["ok"]
+    assert (await eng.respond(c3.id, "approve", code=c3.code))["ok"]
 
 
 async def test_guard_block_or_new_doubt_after_approval(eng):
     c = await card(eng)
     eng.st["verdict"] = FakeV("block", ["x"])
-    r = await eng.respond(c.id, "approve", f"approve {c.code}")
+    r = await eng.respond(c.id, "approve", code=c.code)
     assert c.status == "failed" and eng.st["sends"] == 0 and eng.bus.of("guard_blocked")
     eng.st["verdict"] = FakeV()
     c2 = await card(eng)
     eng.st["verdict"] = FakeV("ask_human", ["JEV risk probability 0.9"])
-    await eng.respond(c2.id, "approve", f"approve {c2.code}")
-    assert c2.status == "voided" and eng.st["sends"] == 0
+    await eng.respond(c2.id, "approve", code=c2.code)
+    assert c2.status == "failed" and eng.st["sends"] == 0
 
 
 async def test_send_failure_stops_no_retry(eng):
     c = await card(eng)
     eng.st["send_err"] = "InstructionError"
-    r = await eng.respond(c.id, "approve", f"approve {c.code}")
+    r = await eng.respond(c.id, "approve", code=c.code)
     assert not r["ok"] and c.status == "failed" and eng.st["sends"] == 1 and MINT not in eng.positions
     assert eng.bus.of("trade_failed")[-1].loud
 

@@ -19,7 +19,7 @@ from solders.transaction import VersionedTransaction
 
 from backend.guard import evidence
 from backend.guard.pipeline import check_transaction
-from backend.guard.semantic import QUESTION, RISK_THRESHOLD, build_state
+from backend.guard.semantic import build_state
 from backend.guard.simulate import TOKEN_PROGRAM
 from backend.tests.test_guard_unit import (INTENT, JUPITER_V6, KP, MEME, MEME_ATA, STRANGER, USDC_ATA, USDC_MINT,
                                            W, normal_states, raw_tx)
@@ -74,11 +74,11 @@ def test_capture_is_from_same_bytes_profile_and_exact_jev_call():
     assert view["tx_bytes_len"] == len(raw)
     assert view["tx_base64_prefix"] == base64.b64encode(raw).decode("ascii")[:60]
     assert view["transaction_sha256"] == hashlib.sha256(raw).hexdigest()
-    assert view["structured_json"] == j.calls[0][0] == build_state(sim, INTENT)
-    assert view["structured_view"] == json.loads(j.calls[0][0])
-    assert view["structured_status"] == "sent_to_jev"
-    assert view["jev"]["question"] == j.calls[0][2] == QUESTION
-    assert view["jev"]["risk"] == v.jev_risk == 1 - 0.94 and view["jev"]["threshold"] == RISK_THRESHOLD
+    assert j.calls == [] and v.jev_risk is None
+    assert view["structured_json"] == build_state(sim, INTENT)
+    assert view["structured_view"] == json.loads(build_state(sim, INTENT))
+    assert view["structured_status"] == "deterministic"
+    assert view["jev"] == {"not_asked": "verdict is final before any model"}
     assert view["lookup_tables"]["accounts_resolved"] == 0
     assert [i["allowed"] for i in view["decoded"]] == [True, True, True]
     assert all(r["result"] == "pass" for r in view["rules"])
@@ -130,9 +130,9 @@ def test_profile_failure_and_jev_failure_are_honest_and_safe():
     assert view["errors"] == [{"stage": "decode_or_profile", "error": "RuntimeError"}]
     assert view["jev"] == {"not_asked": "decode or simulation unavailable"}
     v, _, view, _, j = run(jev=JEV(fail=True))
-    assert v.decision == "ask_human" and len(j.calls) == 1
-    assert view["structured_json"] == j.calls[0][0]           # submitted state, no invented answer
-    assert view["jev"]["risk"] is None and view["jev"]["status"] == "asked"
+    assert v.decision == "allow" and j.calls == []
+    assert view["structured_status"] == "deterministic"
+    assert view["jev"] == {"not_asked": "verdict is final before any model"}
     assert "untrusted exception" not in json.dumps(view) and STRANGER not in json.dumps(view)
 
 
@@ -148,10 +148,10 @@ def test_capture_failure_never_changes_a_decision(monkeypatch):
     monkeypatch.setattr(evidence, "simulation", lambda *a: 1 / 0)
     monkeypatch.setattr(evidence, "sent", lambda *a: 1 / 0)
     v, _, view, _, j = run()
-    assert v.decision == "allow" and len(j.calls) == 1 and view["simulation"] is None
+    assert v.decision == "allow" and j.calls == [] and view["simulation"] is None
     monkeypatch.setattr(evidence, "begin", lambda *a: 1 / 0)
     v, _, view, _, j = run()
-    assert v.decision == "allow" and v.guard_run_id is None and view is None and len(j.calls) == 1
+    assert v.decision == "allow" and v.guard_run_id is None and view is None and j.calls == []
 
 
 def test_concurrent_runs_and_frozen_store_are_isolated():
@@ -200,7 +200,7 @@ def test_get_endpoints_are_read_only_card_bound_and_never_follow_replacements(mo
     assert client.get("/cards/51/guard_view?card_id=old-card").status_code == 409  # foreign capture
 
 
-@pytest.mark.parametrize("spent,probability,expected", [(5_000_000, 0.94, "allow"), (5_000_000, 0.49, "ask_human"),
+@pytest.mark.parametrize("spent,probability,expected", [(5_000_000, 0.94, "allow"), (5_000_000, 0.49, "allow"),
                                                         (10_000_000, 0.94, "block")])
 def test_instrumentation_never_changes_verdict_or_findings(monkeypatch, spent, probability, expected):
     class Judge(JEV):
