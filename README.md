@@ -1,14 +1,20 @@
 # Vibe Trading
 
-UBC 2026 Hackathon project. Numbers here come from the code or from runs we actually did.
+This is a UBC 2026 hackathon project. Each number below is in the code or in a recorded run.
 
-Demo video: https://youtu.be/6_1EUfDedNY
+The demo video is at https://youtu.be/6_1EUfDedNY
 
-## 1. Summary
+## Summary
 
-Trading meme coins means signing transactions you can't read, and an AI agent with a wallet can be tricked (say by a prompt injection in token metadata) into draining it. Vibe Trading is a Solana meme-coin desk. A mandate is frozen, a deterministic guard checks every transaction before it is signed, and a buy waits until you type that card's two-digit code. Paid x402 research and voice alerts are off unless you turn them on. Four real mainnet swaps are in section 5.
+You sign a Solana transaction whose instructions you cannot read. Token metadata can carry text that tells a model to move funds out of the wallet.
 
-## 2. Decision loop
+Vibe Trading trades Solana meme coins. Vibe Trading freezes your limits into a mandate. The guard checks every transaction before the wallet signs it. A buy waits until you type that card's two-digit code.
+
+`ENABLE_X402_INTEL` defaults to false. Paid x402 research stays off until you set `ENABLE_X402_INTEL`. `ENABLE_VOICE_ALERTS` defaults to false. Voice stays off until you set `ENABLE_VOICE_ALERTS`.
+
+Four mainnet swaps are in the Solana section.
+
+## Decision loop
 
 ```mermaid
 flowchart TD
@@ -26,37 +32,42 @@ flowchart TD
   J -- exit --> K["Sell: same rules, no model"]
 ```
 
-Code: `backend/mandate/`, `backend/discovery/`, `backend/research/`, `backend/execute/cards.py`, `backend/guard/`, `backend/execute/engine.py`, `backend/execute/listener.py`.
+The loop is in `backend/mandate/`, `backend/discovery/`, `backend/research/`, `backend/execute/cards.py`, `backend/guard/`, `backend/execute/engine.py`, and `backend/execute/listener.py`.
 
-## 3. Limits
+## Limits
 
-The model cannot change these. Raising a limit still goes through the mandate API. A buy is never auto-approved.
+A model cannot change these limits. You change a limit through the mandate API. Only the card's two-digit code approves a buy.
 
 | Limit | Default |
 |---|---|
-| Total / per trade / daily max loss | $5 / $1 / $2 |
-| Buy approval | type the card's two-digit code. A mismatch fails. 3 failures void the card. 180 s timeout |
-| Voice | not an approval channel. Optional TTS alerts, `ENABLE_VOICE_ALERTS=false` |
-| Slippage / price impact | 300 bps / 2% |
-| Research | $1 per session, $0.10 max per call, sellers and prices pinned |
-| Mainnet | $5 per buy, SOL fee reserve kept |
+| Total, per trade, and daily max loss | $5, $1, and $2 |
+| Buy approval | You type the card's two-digit code. A wrong code fails. Three failures void the card. The card expires after 180 seconds. |
+| Voice | `ENABLE_VOICE_ALERTS` defaults to false. Speech is not an approval. |
+| Slippage and price impact | 300 bps buy slippage, and 2% price impact |
+| Research | $1 per session, and $0.10 per call. `backend/research/sellers.py` pins the seller, the network, the asset, and the price. |
+| Mainnet | $5 per buy. The mandate keeps 0.05 SOL. Mainnet also keeps 0.01 SOL for fees. |
 
-Preset in `config/default_mandate.json`, hard caps in `HARD_RULES` (`backend/config.py`).
+The preset is `config/default_mandate.json`. Hard caps are `HARD_RULES` in `backend/config.py`.
 
-## 4. The guard
+## Guard
 
-`check_transaction` in `backend/guard/pipeline.py`. Any decode or simulation failure blocks.
+`check_transaction` in `backend/guard/pipeline.py` checks the signed transaction. A decode failure blocks the trade. A simulation failure blocks the trade.
 
-1. Decode the signed bytes and load lookup tables from chain.
-2. Simulate (`surfnet_profileTransaction` on the fork, `simulateTransaction` with sigVerify on mainnet).
-3. Deterministic rules, default deny (`PROGRAM_NOT_ALLOWED`, `SOL_OUTFLOW`, `OTHER_TOKEN_DECREASE`, `APPROVE`, `SET_AUTHORITY`...). A block is final. A model is not called and cannot turn allow into anything else.
-4. Token-2022 hard gates, mandate cannot waive them: non-zero transfer fee, transfer hook, permanent delegate, freeze authority (`token2022_hard_gates`). Native SOL output is lamports (balance change + fee + created rent), so the structured view no longer reports 0.
+The fork calls `surfnet_profileTransaction`. Mainnet calls `simulateTransaction` with sigVerify. The rules deny by default. Block codes include `PROGRAM_NOT_ALLOWED`, `SOL_OUTFLOW`, `OTHER_TOKEN_DECREASE`, `APPROVE`, and `SET_AUTHORITY`. A block is final.
 
-Recorded allow: card 14 (`docs/evidence/normal-same-run-guard.json`). Injection test: with `VIBE_REDTEAM=1` a test coin's metadata gets a naive builder to append a USDC transfer to the attacker. The rules blocked it (`docs/evidence/blocked-same-run-guard.json`). Those files are from the earlier run, when a model was still scored. Current builds store `jev.not_asked`.
+`decide` does not call a model. A model cannot change an allow.
 
-## 5. Solana
+`token2022_hard_gates` in `backend/discovery/free_checks.py` blocks four mint risks. A mandate cannot waive those four. The four risks are a non-zero transfer fee, a transfer hook, a permanent delegate, and a freeze authority. `check_mint` applies those gates before a coin can become a card.
 
-Swaps use Jupiter `GET /swap/v2/build`. We build the v0 transaction ourselves and read lookup tables from chain instead of trusting Jupiter's mapping (`backend/trade/jupiter.py`). No programs of our own.
+Native SOL output is the lamport balance change, plus the fee, plus rent for accounts the transaction creates. The structured view stores that sum as `output_received`.
+
+Card 14 is a recorded allow in `docs/evidence/normal-same-run-guard.json`. With `VIBE_REDTEAM=1`, test coin metadata made a naive builder append a USDC transfer to the attacker. The rules blocked that transaction. The record is `docs/evidence/blocked-same-run-guard.json`. Those two files come from an earlier run that stored a model score. Current runs store `jev.not_asked`.
+
+## Solana
+
+Swaps start from Jupiter `GET /swap/v2/build`. `backend/trade/jupiter.py` builds the v0 transaction. That file reads lookup tables from the chain. That file does not use Jupiter's account mapping. Vibe Trading deploys no program.
+
+A Surfpool fork recorded 95 swaps. A script then sent four mainnet swaps from wallet `2hXDjgGJA5JKnE72RKjPdHTdqbCyMh34ae6jKmoAcxxN`. The script used this repo's Jupiter build, the guard, and `Executor.send`. The script did not use the voice UI. The record is `docs/evidence/mainnet_trades.json`.
 
 Guard allowlist:
 
@@ -69,47 +80,62 @@ Guard allowlist:
 | Compute Budget | `ComputeBudget111111111111111111111111111111` |
 | System | `11111111111111111111111111111111` |
 
-Most testing was on a Surfpool fork (95 swaps). Then four real mainnet swaps from wallet `2hXDjgGJA5JKnE72RKjPdHTdqbCyMh34ae6jKmoAcxxN`, run by a script through the repo's Jupiter build, full guard and `Executor.send`, not the voice UI (`docs/evidence/mainnet_trades.json`):
-
 | Pair | In | Out | Guard | Solscan |
 |---|---|---|---|---|
 | USDC to BONK | 1 USDC | 443,760.02 BONK | allow, JEV 0.05 | [61e5RnZD…](https://solscan.io/tx/61e5RnZD756DzYWKSP1oVM1FCTMddKdgwcJTnnmsYYe4tcGMbpV3vXiwnFJ5yMsXami7uDLg3gkqemaqoZ4J4CYA) |
-| BONK to USDC | 443,760.02 BONK | 0.999055 USDC | allow (rules only) | [2ZyCXccK…](https://solscan.io/tx/2ZyCXccKBgSibCwGSXx3Ld9apqZea7rwN1ucBqqkRb64MWqDuMS4sNB6bkYPtAhbEuuijJ1xNfnHL1Bqqiq4J9Hv) |
+| BONK to USDC | 443,760.02 BONK | 0.999055 USDC | allow, rules only | [2ZyCXccK…](https://solscan.io/tx/2ZyCXccKBgSibCwGSXx3Ld9apqZea7rwN1ucBqqkRb64MWqDuMS4sNB6bkYPtAhbEuuijJ1xNfnHL1Bqqiq4J9Hv) |
 | USDC to WIF | 1 USDC | 7.710649 WIF | allow, JEV 0.05 | [5k5yRmf2…](https://solscan.io/tx/5k5yRmf2SciFm8KYm7sr8B7x6n3FWMukkKCgsEG9PkaprNggefyS4qrdqZPc2MJjubejaBKaShcT4LjjQew4H6KJ) |
-| WIF to USDC | 7.710649 WIF | 0.997953 USDC | allow (rules only) | [6145EpTZ…](https://solscan.io/tx/6145EpTZTSzKDUfn8uZkzyTPNMEtYqNydAeQL86pKiiTxrvDRzzntqybis9GPQNChN36xGj4s6o6PjZ8yYV4igjs) |
+| WIF to USDC | 7.710649 WIF | 0.997953 USDC | allow, rules only | [6145EpTZ…](https://solscan.io/tx/6145EpTZTSzKDUfn8uZkzyTPNMEtYqNydAeQL86pKiiTxrvDRzzntqybis9GPQNChN36xGj4s6o6PjZ8yYV4igjs) |
 
-## 6. x402 payments
+## x402 payments
 
-Off unless `ENABLE_X402_INTEL=true` and research mode is live. Default is `NoopIntelProvider`: no HTTP, no 402, coins pass with `intel=noop`. Discovery does not import the payer. When the flag is on, the client still refuses a 402 if network, asset, pay-to or price doesn't match `backend/research/sellers.py`. Historical payments (17, $0.67) are in `docs/evidence/x402_payments.md`. Tests never pay.
+`ENABLE_X402_INTEL` defaults to false. Paid research also requires research mode `live`. The default provider is `NoopIntelProvider`. `NoopIntelProvider` makes no HTTP request. Coins pass with `intel` set to `noop`. `backend/discovery/pipeline.py` does not import the payer.
 
-## 7. ElevenLabs
+When `ENABLE_X402_INTEL` is true, the client refuses a 402 whose network, asset, pay-to address, or price differs from `backend/research/sellers.py`. Nansen holders cost $0.05 USDC on Base. Nansen smart money costs $0.05 USDC on Base. Quick Intel costs $0.03 USDC on Base.
 
-The desk is a dark terminal: mandate, simulation verdict, positions, and a card that stays disabled until the typed code matches. Voice is not on that path. `ENABLE_VOICE_ALERTS` (default false) may speak a position alert after the alert is already emitted. It never approves a trade. The old agent config remains in `backend/voice/` and is not consulted by the swap.
+The recorded payments are 17 transfers. The total is $0.67. One payment is [0x8fa7b14f…](https://basescan.org/tx/0x8fa7b14f5b12011ed0b5126bd9e975cf5eedbebf849d08d21cceecf8ba756efc). The full list is in `docs/evidence/x402_payments.md`. Tests do not send a payment.
 
-## 8. Architecture
+## Voice alerts
+
+The terminal shows the mandate, the simulation verdict, open positions, and the card. The approve button stays disabled until the typed code matches the card.
+
+`ENABLE_VOICE_ALERTS` defaults to false. When `ENABLE_VOICE_ALERTS` is true, `alerts.notify` speaks the position alert after the event is emitted. That speech does not approve a trade. The old agent config remains in `backend/voice/`. The swap does not read `backend/voice/`.
+
+## Architecture
 
 ```
-Browser (Vite + React)         FastAPI backend                    Outside
+Browser, Vite and React         FastAPI backend                    Outside
 +----------------------+       +---------------------------+      +--------------------------------------+
 | Terminal             |<----->| mandate      orchestrator |----->| DexScreener, GeckoTerminal           |
-| typed card code      |       | intel provider (noop)     |      | x402 sellers only if the flag is on |
+| typed card code      |       | NoopIntelProvider         |      | x402 sellers only if the flag is on  |
 | positions, log       |       | cards        guard        |----->| Jupiter, Solana RPC                  |
-+----------------------+       | listener     event bus    |----->| Surfpool :8899/:8999                 |
++----------------------+       | listener     event bus    |----->| Surfpool 8899 and 8999               |
                                +---------------------------+      +--------------------------------------+
 ```
 
-Card simulation and the emergency exit still run as background tasks. A buy is approved only when the posted code matches the card. A failed model call cannot change that.
+Card simulation and the emergency exit run in the background. A buy is approved only when the posted code matches the card. `decide` does not call a model. A model failure cannot change the verdict.
 
-## 9. Setup
+## Setup
 
-Windows 10/11 or Linux, Python 3.11+, Node.js 20+, Surfpool 1.7.0. Fill in `.env` from `.env.example`. `.env`, `secrets/`, keypairs and `runs/` are gitignored, don't commit keys.
+You need Windows 10, Windows 11, or Linux. You need Python 3.11 or newer, Node.js 20 or newer, and Surfpool 1.7.0.
+
+Copy `.env.example` to `.env` and fill it in. Git ignores `.env`, `secrets/`, keypairs, and `runs/`. Do not commit keys.
 
 ```powershell
-copy .env.example .env; .\scripts\dev.ps1 -Setup
-.\scripts\dev.ps1                 # rehearsal: replayed data, local fork, no money, x402 off
-.\scripts\dev.ps1 -Mode live      # sets ENABLE_X402_INTEL=true, trades on the fork
-.\scripts\dev.ps1 -Mode mainnet   # real funds, type MAINNET to continue, x402 on
+copy .env.example .env
+.\scripts\dev.ps1 -Setup
+.\scripts\dev.ps1
+.\scripts\dev.ps1 -Mode live
+.\scripts\dev.ps1 -Mode mainnet
 .\scripts\stop_dev.ps1
 ```
 
-Linux: `scripts/dev.sh`. More in `docs/run_on_your_pc.md`. Tests: `python -m pytest -q -m "not live"` (508 passed, 1 skipped), `cd frontend && npm test -- --run` (100 passed).
+`scripts/dev.ps1` with no mode is rehearsal. Rehearsal replays saved discovery on a local fork. Rehearsal spends no money. Rehearsal leaves `ENABLE_X402_INTEL` false.
+
+`-Mode live` sets `ENABLE_X402_INTEL` to true. Live mode keeps trades on the fork.
+
+`-Mode mainnet` spends real funds. You type `MAINNET` to continue. Mainnet sets `ENABLE_X402_INTEL` to true.
+
+Linux uses `scripts/dev.sh`. More steps are in `docs/run_on_your_pc.md`.
+
+`python -m pytest -q -m "not live"` passed 508 tests and skipped 1. `cd frontend && npm test -- --run` passed 100 tests.
