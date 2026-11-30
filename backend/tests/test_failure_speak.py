@@ -47,7 +47,7 @@ async def test_resim_guard_block_is_loud_with_reason(eng):
     c = await card(eng)
     c.coin_number = 1
     eng.st["verdict"] = FakeV("block", ["price impact 2.14% exceeds the cap 2.0%"])
-    r = await eng.respond(c.id, "approve", f"approve {c.code}")
+    r = await eng.respond(c.id, "approve", code=c.code)
     assert not r["ok"] and c.status == "failed" and eng.st["sends"] == 0
     ev = eng.bus.of("guard_blocked")[-1]
     assert ev.loud
@@ -62,13 +62,13 @@ async def test_expired_requote_and_reprice_are_loud(eng):
     ev = eng.bus.of("card_created")[-1]
     # expire
     c.expires_at = time.time() - 1
-    await eng.respond(c.id, "approve", f"approve {c.code}")
+    await eng.respond(c.id, "approve", code=c.code)
     exp = eng.bus.of("card_expired")[-1]
     assert exp.loud and c.code in exp.speak and "timed out" in exp.speak
 
     c2 = await card(eng)
     eng.st["out"] = 940  # ~6% move, over the 5% cap
-    r = await eng.respond(c2.id, "approve", f"approve {c2.code}")
+    r = await eng.respond(c2.id, "approve", code=c2.code)
     assert r["status"] == "voided"
     ev = eng.bus.of("card_voided")[-1]
     assert ev.loud and c2.code in ev.speak and "void" in ev.speak and "percent" in ev.speak

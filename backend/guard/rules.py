@@ -107,6 +107,20 @@ def _is_user_account(sim: SimResult, pk: str, w: str) -> bool:
     return pair is not None
 
 
+def received_amount(sim: SimResult, intent: TradeIntent) -> int:
+    """Output in base units. Native SOL is lamports (fee and rent added back), not the wSOL token delta."""
+    fee = sim.tx.fee_lamports_max
+    if intent.output_mint == WSOL_MINT:
+        return sim.sol_delta + fee + sim.created_rent_lamports + sim.token_deltas.get(WSOL_MINT, 0)
+    return sim.token_deltas.get(intent.output_mint, 0)
+
+
+def check_token2022(mi) -> list[Finding]:
+    """Hard blocks for a mint account. Same four gates as discovery, applied to whatever bytes the caller parsed."""
+    from backend.discovery.free_checks import token2022_hard_gates
+    return [_b(code, msg) for code, msg in token2022_hard_gates(mi)]
+
+
 def check_state(sim: SimResult, intent: TradeIntent) -> list[Finding]:
     out: list[Finding] = []
     w = intent.wallet
@@ -136,11 +150,9 @@ def check_state(sim: SimResult, intent: TradeIntent) -> list[Finding]:
     spent = -deltas.pop(intent.input_mint, 0)
     if _check("Input within budget", spent > intent.amount_in):
         out.append(_b("OVER_BUDGET", f"actual spend {spent} exceeds intent amount {intent.amount_in} (base units)"))
-    # output token
-    if intent.output_mint == WSOL_MINT:
-        got = sim.sol_delta + fee + sim.created_rent_lamports + deltas.pop(WSOL_MINT, 0)
-    else:
-        got = deltas.pop(intent.output_mint, 0)
+    # output token (native SOL is lamports, so the wSOL token delta alone is not the amount received)
+    got = received_amount(sim, intent)
+    deltas.pop(WSOL_MINT if intent.output_mint == WSOL_MINT else intent.output_mint, 0)
     if _check("Output meets minimum", got < intent.min_out):
         out.append(_b("MIN_OUT", f"received {got}, below the minimum {intent.min_out} (base units)"))
     # no other token may decrease

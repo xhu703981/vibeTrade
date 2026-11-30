@@ -20,6 +20,8 @@ export function CardView(props: {
   const total = Math.max(1, c.expires_at - c.created_at);
   const pending = c.status === "pending" && left > 0;
   const g = c.guard.decision;
+  const [typed, setTyped] = useState("");
+  const confirmed = props.buttonsEnabled && typed === c.code;
   return (
     <article className={`card ${pending ? "pending" : "done"} guard-${g}`} aria-label={`Card ${c.code}`}>
       <header>
@@ -56,10 +58,12 @@ export function CardView(props: {
       {pending ? (
         <footer>
           <div className="drain" role="timer" aria-label="Time left to approve"><span style={{ width: `${(100 * left) / total}%` }} /></div>
-          <p className="say">Say "approve {c.code}" or "reject {c.code}"</p>
+          <label className="say">Type {c.code} to approve
+            <input aria-label={`Confirmation code for card ${c.code}`} inputMode="numeric" autoComplete="off"
+                   maxLength={2} value={typed} onChange={(e) => setTyped(e.target.value.replace(/\D/g, "").slice(0, 2))} />
+          </label>
           <button className="ghost-btn" onClick={() => props.onReject(c)}>Reject</button>
-          <button className="primary" disabled={!props.buttonsEnabled} title={props.buttonsEnabled ? "" : "On-screen button channel is off (VIBE_UI_BUTTONS=1)"}
-                  onClick={() => props.onApprove(c)}>
+          <button className="primary" disabled={!confirmed} onClick={() => props.onApprove(c)}>
             Approve {c.code}
           </button>
         </footer>
@@ -97,7 +101,7 @@ export function CardsPanel(props: {
   return (
     <section className="panel" aria-label="Confirmation cards">
       <h3>Confirmation cards {pending.length > 0 && <span className="tag">{pending.length} waiting</span>}</h3>
-      {pending.length === 0 && <p className="hint">No cards waiting. Say a coin and an amount to get one ready.</p>}
+      {pending.length === 0 && <p className="hint">No cards waiting. A buy stays here until you type its code.</p>}
       {pending.map((c) => <CardView key={c.id} card={c} now={now} {...props} />)}
       {old.length > 0 && (
         <button className="text-btn" onClick={() => setShowOld(!showOld)}>{showOld ? "Hide past cards" : `Show ${old.length} past card${old.length === 1 ? "" : "s"}`}</button>

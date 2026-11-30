@@ -31,7 +31,7 @@ from backend.solana_utils import sync_fork_clock, token_balance
 from backend.trade.builder import build_sell_intent
 from backend.trade.jupiter import JupiterError, assemble_v0, build_instructions, build_swap, fetch_alts
 from backend.execute.alerts import (
-    mark_alerted, market_reasons, merge_speak, position_reasons, record_market_price,
+    dispatch, mark_alerted, market_reasons, position_reasons, record_market_price,
 )
 from backend.execute.failure_speak import blocked_sell_speak, sell_failed_speak
 from backend.market.ohlcv import jupiter_prices
@@ -254,11 +254,8 @@ class Listener:
                 if ok and trig == "take_profit" and level is not None:
                     pos.tp_done.append(level)
                 fired.append(trig)
-        if alert_reasons:
-            speak = merge_speak(alert_reasons)
-            if speak:
-                self.e.bus.emit("position_alert", speak, {"count": len(alert_reasons)}, loud=True)
-                mark_alerted(alerted_positions, time.time())
+        if alert_reasons and dispatch(self.e.bus, alert_reasons):
+            mark_alerted(alerted_positions, time.time())
         if not COPILOT_QUIET:
             await self._market_alerts(alert_reasons)
         return fired
@@ -281,9 +278,7 @@ class Listener:
         if not extra:
             return
         Listener._last_market_alert = now
-        speak = merge_speak(extra)
-        if speak:
-            self.e.bus.emit("position_alert", speak, {"market": True}, loud=True)
+        dispatch(self.e.bus, extra, market=True)
 
     # ---------- selling ----------
     async def sell(self, pos: Position, amount: int, trigger: str, q: PriceQuote | None = None) -> bool:

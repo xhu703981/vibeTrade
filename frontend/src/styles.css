@@ -152,3 +152,21 @@ code { color: var(--slate); font-size: var(--t-xs); }
 .hearing { display: flex; gap: var(--s3); align-items: baseline; font-size: var(--t-sm); color: var(--slate); }
 .hearing .heard { color: var(--chalk); }
 .bgwork { display: flex; gap: var(--s3); align-items: baseline; font-size: var(--t-sm); color: var(--slate); }
+
+.term { min-height: 100vh; background: var(--ink); color: var(--chalk); display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3); }
+.term-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); border-bottom: 1px solid var(--rule); padding-bottom: var(--s2); }
+.term-summary, .term .panel { background: var(--desk); border: 1px solid var(--rule); border-radius: var(--r-md); padding: var(--s3); }
+.term-row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: baseline; font-size: var(--t-sm); }
+.term-row .k { color: var(--slate); min-width: 4.5rem; }
+.term-verdicts { list-style: none; margin: var(--s2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--s1); }
+.term-verdicts li { display: flex; gap: var(--s2); align-items: baseline; font-size: var(--t-sm); }
+.term-verdicts .ok { color: var(--chalk); }
+.term-verdicts .bad { color: var(--amber); }
+.term-err { margin: 0; color: var(--amber); font-size: var(--t-sm); }
+.dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--slate); display: inline-block; }
+.dot.on { background: var(--amber); }
+.say input, .say-it input { width: 3.2rem; margin-left: var(--s2); background: var(--raise); color: var(--chalk); border: 1px solid var(--rule); border-radius: var(--r-sm); padding: var(--s1); font: inherit; }
+@media (max-width: 640px) {
+  .term { padding: var(--s2); }
+  .term-row { gap: var(--s1) var(--s2); }
+}

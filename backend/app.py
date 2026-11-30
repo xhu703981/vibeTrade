@@ -720,10 +720,13 @@ async def voice_card_respond(body: VoiceCardIn) -> dict:
         return {"ok": False, "reason": f"there are {len(pending)} pending cards; please say the code", "pending_codes": [c.code for c in pending]}
     if body.action != "reject":
         _check_echo(body.utterance, "card")
+        if not body.code:
+            return {"ok": False, "reason": "the card's two-digit code is required",
+                    "pending_codes": [c.code for c in pending]}
     if body.action == "modify" and body.amount_usdc is None:
         raise HTTPException(400, "changing the amount needs amount_usdc")
-    r = await e.respond(card.id, body.action, utterance=body.utterance, amount_usdc=body.amount_usdc, channel="voice",
-                        background=not body.wait)
+    r = await e.respond(card.id, body.action, utterance=body.utterance, amount_usdc=body.amount_usdc, channel="api",
+                        code=body.code, background=not body.wait)
     return {k: v for k, v in r.items() if k in ("ok", "status", "reason", "signature", "deviation_pct", "executing", "code")}
 
 

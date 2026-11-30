@@ -271,19 +271,21 @@ async def test_block_is_final_and_skips_jev():
     assert v.decision == "block" and j.calls == 0
 
 
-async def test_jev_can_escalate_to_ask_human():
-    v = await decide(sim_of(raw_tx(), normal_states()), INTENT, None, J(p_safe=0.1))
-    assert v.decision == "ask_human" and v.jev_risk == pytest.approx(0.9)
+async def test_model_cannot_escalate_an_allow():
+    j = J(p_safe=0.1)
+    v = await decide(sim_of(raw_tx(), normal_states()), INTENT, None, j)
+    assert v.decision == "allow" and v.jev_risk is None and j.calls == 0
 
 
-async def test_jev_error_asks_human():
-    v = await decide(sim_of(raw_tx(), normal_states()), INTENT, None, J(boom=True))
-    assert v.decision == "ask_human"
+async def test_model_error_does_not_change_the_verdict():
+    j = J(boom=True)
+    v = await decide(sim_of(raw_tx(), normal_states()), INTENT, None, j)
+    assert v.decision == "allow" and v.jev_risk is None and j.calls == 0
 
 
-async def test_jev_safe_allows():
+async def test_rules_allow_without_a_model():
     v = await decide(sim_of(raw_tx(), normal_states()), INTENT, None, J(p_safe=0.9))
-    assert v.decision == "allow"
+    assert v.decision == "allow" and v.jev_risk is None
 
 
 # ---------------- builder ----------------
@@ -322,3 +324,24 @@ def test_new_system_wallet_is_not_rent():
     st = normal_states(sol_delta=-(890_880 + 5200))
     st[newwallet] = create(ui(890_880, "11111111111111111111111111111111"))
     assert "SOL_OUTFLOW" in codes(sim_of(raw_tx(), st))
+
+
+def test_native_sol_output_is_not_reported_as_zero():
+    import json
+    from types import SimpleNamespace
+    from backend.config import WSOL_MINT
+    from backend.guard.rules import received_amount
+    from backend.guard.semantic import build_state
+    intent = build_buy_intent(mandate(), W, WSOL_MINT, 1, 50_000_000)
+    sim = SimpleNamespace(
+        token_deltas={USDC_MINT: -1_000_000, WSOL_MINT: 0},
+        sol_delta=49_000_000,
+        tx=SimpleNamespace(fee_lamports_max=5_000, instructions=[]),
+        created_rent_lamports=0,
+        user_token_accounts={},
+        invoked_programs=[],
+    )
+    got = received_amount(sim, intent)
+    assert got == 49_005_000
+    view = json.loads(build_state(sim, intent))
+    assert view["simulated_effects_on_user_wallet"]["output_received"] == got

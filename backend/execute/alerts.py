@@ -7,6 +7,7 @@ on their own events and are not repeated here.
 """
 from __future__ import annotations
 
+import asyncio
 import time
 from collections import defaultdict
 
@@ -127,6 +128,40 @@ def market_reasons(now: float | None = None) -> list[str]:
             direction = "up" if mv > 0 else "down"
             out.append(name + " is " + direction + " " + pct_plain(mv) + " in the last fifteen minutes")
     return out
+
+
+def notify(text: str) -> None:
+    """Optional TTS. Returns immediately. Off unless ENABLE_VOICE_ALERTS. Never raises into the caller."""
+    if not text:
+        return
+    from backend.config import voice_alerts_enabled
+    if not voice_alerts_enabled():
+        return
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    task = loop.create_task(_speak(text))
+    task.add_done_callback(_swallow)
+
+
+def _swallow(task: asyncio.Task) -> None:
+    if not task.cancelled():
+        task.exception()
+
+
+async def _speak(text: str) -> None:
+    from backend.voice.elevenlabs import speak_alert
+    await speak_alert(text)
+
+
+def dispatch(bus, reasons: list[str], *, market: bool = False) -> str:
+    """Emit one position alert and, only when enabled, hand the same sentence to TTS."""
+    speak = merge_speak(reasons)
+    if speak and bus is not None:
+        bus.emit("position_alert", speak, {"market": True} if market else {"count": len(reasons)}, loud=True)
+        notify(speak)
+    return speak
 
 
 def merge_speak(reasons: list[str]) -> str:

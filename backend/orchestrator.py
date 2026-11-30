@@ -192,10 +192,10 @@ class Orchestrator:
         return JEVClient()
 
     async def _smart_money(self) -> tuple[dict, dict]:
-        """Nansen smart-money net flow: one x402 call in live research mode (counted in the session's research ledger),
-        the recorded response in rehearsal. Empty = fall back to DexScreener."""
+        """Nansen smart-money net flow only when paid intel is enabled. Otherwise DexScreener, no 402 call."""
+        from backend.config import x402_enabled
         from backend.discovery.smart_money import smart_money_flows
-        if os.environ.get("VIBE_SMART_MONEY", "1") == "0":
+        if not x402_enabled() or os.environ.get("VIBE_SMART_MONEY", "1") == "0":
             return {}, {"source": "dexscreener"}
         if self.research_mode == "live" and self.ledger is not None:
             payer = self._payer_factory(self.ledger)
@@ -238,21 +238,27 @@ class Orchestrator:
         return {a: pair_metrics(p) for a, p in got.items()}
 
     def _default_payer(self, ledger):
-        if self.research_mode == "live":
+        from backend.config import x402_enabled
+        if self.research_mode == "live" and x402_enabled():
             from backend.research.x402_client import ResearchPayer
             return ResearchPayer(ledger, emit=self._emit_research)
         cache.TTL_S = 10**9      # replay: the cache never expires
         return CacheOnlyPayer()
 
     async def _default_research(self, coins, m, payer, ledger, approver, emit):
-        from backend.research.pipeline import run_research
+        from dataclasses import asdict as _asdict
+        from backend.config import x402_enabled
+        from backend.research.provider import NoopIntelProvider, X402IntelProvider
+        if not (self.research_mode == "live" and x402_enabled()):
+            return [_asdict(r) for r in await NoopIntelProvider().research(coins, m)]
         from backend.solana_utils import Rpc
         rpc = Rpc(settings.solana_rpc_url or mainnet_rpc_url())
         try:
-            res = await run_research(coins, m, rpc, payer, ledger, self._jev_factory(), approver, emit, log=lambda _s: None)
+            res = await X402IntelProvider().research(
+                coins, m, rpc=rpc, payer=payer, ledger=ledger, approver=approver, emit=emit, log=lambda _s: None)
         finally:
             await rpc.close()
-        return [asdict(r) for r in res]
+        return [_asdict(r) for r in res]
 
     # ---------- event adapter ----------
     def _emit_research(self, type_: str, d: dict) -> None:
@@ -725,7 +731,7 @@ class Orchestrator:
             heard, why = await resolve_desk_order(utterance, open_nums, cap, tickers=tickers)
             orders = heard
         elif channel == "button":
-            why = None if self.ui_buttons else "the on-screen buttons are not enabled"
+            why = None if orders else "no coins were picked"
         else:
             why = "unknown channel"
         if why is None:

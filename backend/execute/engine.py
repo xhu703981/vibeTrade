@@ -16,8 +16,7 @@ from backend.config import (JUPITER_ROUTE_DEXES, USDC_MINT, is_mainnet, mainnet_
                             mainnet_min_sol_lamports, route_dexes, settings, ticker_for_mint, trading_rpc_url)
 from backend.discovery.dexscreener import sanitize_symbol
 from backend.events import EventBus
-from backend.execute.cards import (MAX_FAILED_ATTEMPTS, Card, CodeBook, new_card_id, verify_approval, verify_derisk_yes,
-                                   verify_modify)
+from backend.execute.cards import MAX_FAILED_ATTEMPTS, Card, CodeBook, new_card_id
 from backend.execute.executor import Executor, assert_send_allowed
 from backend.execute.failure_speak import (
     blocked_buy_speak, expired_card_speak, reprice_void_speak, trade_failed_speak,
@@ -286,10 +285,10 @@ class TradingEngine:
 
     async def respond(self, card_id: str, action: str, utterance: str | None = None, amount_usdc: float | None = None,
                       channel: str = "voice", code: str | None = None, background: bool = False) -> dict:
-        """Approval evidence (raw words + code, or the button code) and the mandate limits are checked here, synchronously.
+        """The card code must match. Spoken words are ignored. Mandate limits are checked here, synchronously.
         background=True: once approved, the swap (re-quote, guard, send, confirm) runs as a task and this returns
         {"ok": True, "status": "approved", "executing": True}; the result arrives as trade_executed / trade_failed /
-        card_voided / guard_blocked events (duplex voice: the conversation is never held while a swap confirms)."""
+        card_voided / guard_blocked events."""
         c = self.cards.get(card_id)
         if c is None:
             return {"ok": False, "reason": "card not found", "speak": "I could not find that card."}
@@ -312,16 +311,14 @@ class TradingEngine:
                 speak = f"Card {c.code} is void: {block}. Selling is still allowed."
                 self.bus.emit("card_voided", speak, {"card_id": c.id, "why": "daily_max_loss", "coin_number": c.coin_number}, loud=True)
                 return {"ok": False, "reason": block, "status": c.status, "speak": speak}
-        # 1. approval evidence (buys: "approve" + the card code; de-risking cards: a plain "yes" to the offer is enough)
-        if channel == "voice":
-            if action == "approve" and c.derisk and c.kind in ("sell", "adjust_exit"):
-                why = verify_derisk_yes(utterance or "", c.code)
-            else:
-                why = verify_approval(utterance or "", c.code) if action == "approve" else verify_modify(utterance or "", c.code, amount or 0)
-        elif channel == "button":
-            why = None if self.ui_button_enabled and code == c.code else ("the on-screen approve button is not enabled" if not self.ui_button_enabled else "the code does not match")
+        # Explicit two-digit code. Spoken words are not approval evidence and cannot approve a buy.
+        del utterance
+        if not code:
+            why = "the card's two-digit code is required"
+        elif code != c.code:
+            why = "the code does not match the card"
         else:
-            why = "unknown channel"
+            why = None
         # 2. amount within the mandate (buy cards only; sell / exit-rule cards have no buy amount)
         if why is None and c.kind == "buy":
             try:
@@ -400,12 +397,12 @@ class TradingEngine:
             new = await self.create_card(c.mint, amount, c.metrics, c.symbol_display, self._pool.get(c.mint), replaces=c)
             c.replaced_by = new.id if new else None
             return {"ok": False, "status": "voided", "deviation_pct": round(dev, 2), "new_card": new.public() if new else None}
-        if v.decision == "block" or (v.decision == "ask_human" and c.guard["decision"] == "allow"):
-            c.status = "failed" if v.decision == "block" else "voided"
+        if v.decision != "allow":
+            c.status = "failed"
             self.bus.emit("guard_blocked",
                           blocked_buy_speak(c.code, c.coin_number, v.reasons[:5],
-                                            resim_block=v.decision == "block",
-                                            new_concern=v.decision != "block"),
+                                            resim_block=True,
+                                            new_concern=False),
                           {"card_id": c.id, "side": "buy", "reasons": v.reasons[:5], "coin_number": c.coin_number,
                            "guard_run_id": getattr(v, "guard_run_id", None)},
                           loud=True)

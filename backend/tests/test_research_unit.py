@@ -190,12 +190,12 @@ async def test_dev_holding_too_high(chain):
     assert r.status == "fail_research" and p.calls == ["quickintel_scan"] and any("dev holding 6.00%" in x for x in r.reasons)
 
 
-async def test_untrusted_warnings_go_to_jev_as_data_and_can_only_fail(chain):
+async def test_untrusted_text_cannot_change_the_verdict(chain):
     led, p = setup(nansen_resp=nansen([10.0] * 12, warnings=[INJECT]))
     j = FakeJEV(0.9)
     [r] = await pl.run_research([coin()], M, None, p, led, j, log=lambda *_: None)
-    assert r.status == "fail_research" and any("JEV" in x for x in r.reasons)
-    assert "UNTRUSTED DATA" in j.states[0] and '"' + INJECT + '"' in j.states[0]
+    assert r.status == "pass" and j.states == []
+    assert r.facts["untrusted_text_count"] >= 1
     led2, p2 = setup(nansen_resp=nansen([10.0] * 12, warnings=["no price data"]))
     [r2] = await pl.run_research([coin()], M, None, p2, led2, FakeJEV(0.1), log=lambda *_: None)
     assert r2.status == "pass"

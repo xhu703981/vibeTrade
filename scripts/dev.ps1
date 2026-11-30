@@ -140,6 +140,7 @@ if ($Mode -eq 'mainnet') {
     $env:VT_NETWORK = 'mainnet'
     $env:VIBE_DISCOVERY = 'live'
     if (-not $env:VIBE_RESEARCH) { $env:VIBE_RESEARCH = 'live' }
+    $env:ENABLE_X402_INTEL = 'true'
     $cap = if ($env:VT_MAINNET_MAX_TRADE_USD) { $env:VT_MAINNET_MAX_TRADE_USD } else { '5' }
     Write-Host ''
     Write-Host '!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!' -ForegroundColor Yellow
@@ -154,6 +155,7 @@ if ($Mode -eq 'mainnet') {
     $env:VT_NETWORK = 'fork'
     $env:VIBE_DISCOVERY = 'live'
     $env:VIBE_RESEARCH = 'live'
+    $env:ENABLE_X402_INTEL = 'true'
     Write-Host "WARNING live mode: paid research spends real USDC from the Base research wallet (at most `$0.08 per coin, never more than the mandate research budget)."
     $ans = Read-Host 'Continue? Type yes'
     if ($ans -ne 'yes') { Write-Host 'cancelled'; exit 1 }
@@ -162,9 +164,10 @@ if ($Mode -eq 'mainnet') {
 
     if (-not $env:VIBE_DISCOVERY) { $env:VIBE_DISCOVERY = 'replay' }
     if (-not $env:VIBE_RESEARCH) { $env:VIBE_RESEARCH = 'cache' }
+    $env:ENABLE_X402_INTEL = 'false'
 }
 if (-not $env:VIBE_UI_BUTTONS) { $env:VIBE_UI_BUTTONS = '1' }
-Write-Host "mode: network=$($env:VT_NETWORK) discovery=$($env:VIBE_DISCOVERY) research=$($env:VIBE_RESEARCH) ui_buttons=$($env:VIBE_UI_BUTTONS)"
+Write-Host "mode: network=$($env:VT_NETWORK) discovery=$($env:VIBE_DISCOVERY) research=$($env:VIBE_RESEARCH) x402=$($env:ENABLE_X402_INTEL) ui_buttons=$($env:VIBE_UI_BUTTONS)"
 
 $py = Join-Path $Root '.venv\Scripts\python.exe'
 if (-not (Test-Path $py)) {

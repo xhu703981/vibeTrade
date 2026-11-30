@@ -181,6 +181,16 @@ def risk(value: float):
         run["jev"]["status"] = "answered"
 
 
+def record_view(state: str):
+    """Store the deterministic structured view. The model is not consulted."""
+    run = _CURRENT.get()
+    if run is not None:
+        run["structured_json"] = state
+        run["structured_view"] = json.loads(state)
+        run["structured_status"] = "deterministic"
+        run["jev"] = {"not_asked": "verdict is final before any model"}
+
+
 def not_asked(reason: str):
     run = _CURRENT.get()
     if run is not None:
