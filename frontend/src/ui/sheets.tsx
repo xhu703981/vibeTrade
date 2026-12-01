@@ -9,6 +9,7 @@ import { FlowCompare } from "../panels/GuardAlert";
 import { TxRef, pnl, usd } from "../panels/PositionsPanel";
 import { PriceChart, fmtPrice } from "../panels/PriceChart";
 import type { AppState, BackendEvent, Card, DeskOffer, Position } from "../types";
+import { approveBlockReason } from "./flow";
 import { useNow } from "../useBackend";
 import { Sparkline } from "./Sparkline";
 
@@ -172,7 +173,9 @@ function OrderCard(props: { card: Card; now: number; buttons: boolean; onApprove
       </label>
       <div className="order-actions">
         <button className="ghost-btn" onClick={() => props.onReject(c)}>Reject</button>
-        <button className="primary" disabled={!confirmed} onClick={() => props.onApprove(c)}>Approve {c.code}</button>
+        <button className="primary cta" disabled={!confirmed} onClick={() => props.onApprove(c)}
+          title={approveBlockReason(props.buttons, typed, c.code) ?? "Send this buy"}>Approve {c.code}</button>
+        {approveBlockReason(props.buttons, typed, c.code) && <p className="why">{approveBlockReason(props.buttons, typed, c.code)}</p>}
       </div>
       <div className="drain" role="timer" aria-label="Time left to approve"><span style={{ width: `${(100 * left) / total}%` }} /></div>
     </article>

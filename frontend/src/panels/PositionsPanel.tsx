@@ -42,7 +42,7 @@ export function PositionsPanel(props: {
   return (
     <section className="panel" aria-label="Positions">
       <h3>Positions and P&amp;L</h3>
-      {props.positions.length === 0 && <p className="hint">No positions yet. Approve a card to open one.</p>}
+      {props.positions.length === 0 && <p className="hint">No open position. A position opens after you approve a card.</p>}
       {props.positions.map((p) => {
         const { value, markUsdc } = pnl(p);
         return (
@@ -71,7 +71,9 @@ export function PositionsPanel(props: {
           </div>
         );
       })}
-      <button className="danger-btn" disabled={!props.canExit} onClick={props.onEmergency}>Emergency exit</button>
+      <button className="danger-btn" disabled={!props.canExit} onClick={props.onEmergency}
+        title={props.canExit ? "Sell every open position now" : "No open position, so there is nothing to sell."}>Emergency exit</button>
+      {!props.canExit && <p className="why">No open position, so there is nothing to sell.</p>}
       {props.testEnabled && (
         <span className="tests" aria-label="Rehearsal price tests">
           <button disabled={!canTest} onClick={() => props.onTest?.("take_profit")} title="Rehearsal only: a whale on the local fork pushes the price past the take-profit line">

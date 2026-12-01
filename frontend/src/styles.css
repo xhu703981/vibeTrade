@@ -163,9 +163,28 @@ code { color: var(--slate); font-size: var(--t-xs); }
 .term-verdicts .ok { color: var(--chalk); }
 .term-verdicts .bad { color: var(--amber); }
 .term-err { margin: 0; color: var(--amber); font-size: var(--t-sm); }
+.conn { display: flex; align-items: center; gap: var(--s2); color: var(--slate); font-size: var(--t-xs); }
 .dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--slate); display: inline-block; }
 .dot.on { background: var(--amber); }
 .say input, .say-it input { width: 3.2rem; margin-left: var(--s2); background: var(--raise); color: var(--chalk); border: 1px solid var(--rule); border-radius: var(--r-sm); padding: var(--s1); font: inherit; }
+.lede { margin: var(--s1) 0 0; color: var(--slate); font-size: var(--t-sm); max-width: 36rem; }
+.steps { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); list-style: none; margin: 0; padding: 0; }
+.steps li { color: var(--slate); font-size: var(--t-sm); }
+.steps li.now { color: var(--amber); }
+.steps li.done { color: var(--chalk); }
+.next { background: var(--desk); border: 1px solid var(--rule); border-radius: var(--r-md); padding: var(--s3); display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); }
+.next h2 { margin: 0; font-size: var(--t-lg); font-weight: 500; }
+.next p { margin: 0; }
+.limits { display: flex; flex-wrap: wrap; gap: var(--s3); margin: 0; }
+.limits div { min-width: 6rem; }
+.limits dt { color: var(--slate); font-size: var(--t-xs); }
+.limits dd { margin: 0; }
+.why { color: var(--slate); font-size: var(--t-sm); }
+.cta { background: var(--amber); color: var(--ink); font-weight: 500; }
+.cta:disabled { background: var(--raise); color: var(--slate); cursor: not-allowed; opacity: 1; }
+.expert { border: 1px solid var(--rule); border-radius: var(--r-md); padding: var(--s2) var(--s3); }
+.expert summary { cursor: pointer; color: var(--slate); }
+.hint { color: var(--slate); font-size: var(--t-sm); }
 @media (max-width: 640px) {
   .term { padding: var(--s2); }
   .term-row { gap: var(--s1) var(--s2); }
