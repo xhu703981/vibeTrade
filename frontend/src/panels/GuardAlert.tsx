@@ -49,7 +49,7 @@ export function GuardAlert(props: { event: BackendEvent | null; onDismiss: (id: 
   const reasons: string[] = Array.isArray(e.panel?.reasons) ? e.panel.reasons : [];
   return (
     <div className={`alert ${e.type === "guard_blocked" ? "guard" : ""}`} role="alert">
-      <b className="alert-h">{e.type === "guard_blocked" ? "Blocked" : "Needs your look"}</b>
+      <b className="alert-h">{e.type === "guard_blocked" ? "Blocked" : e.type === "pipeline_status" ? "Stopped" : "Needs your look"}</b>
       <span>{e.speak}</span>
       {e.panel?.flow && (e.panel.flow as Flow).alerts?.length > 0 && <FlowCompare flow={e.panel.flow as Flow} />}
       {reasons.length > 0 && <ul>{reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>}

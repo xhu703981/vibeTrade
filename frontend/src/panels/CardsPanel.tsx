@@ -2,6 +2,7 @@ import { useState } from "react";
 import { GuardDetails } from "../ui/GuardDetails";
 import type { Card } from "../types";
 import { useNow } from "../useBackend";
+import { approveBlockReason } from "../ui/flow";
 import { DECISION_LABEL, DECISION_TONE, MINUS, big, pct, usdF } from "./format";
 
 export function secondsLeft(c: Card, now: number) {
@@ -63,9 +64,13 @@ export function CardView(props: {
                    maxLength={2} value={typed} onChange={(e) => setTyped(e.target.value.replace(/\D/g, "").slice(0, 2))} />
           </label>
           <button className="ghost-btn" onClick={() => props.onReject(c)}>Reject</button>
-          <button className="primary" disabled={!confirmed} onClick={() => props.onApprove(c)}>
+          <button className="primary cta" disabled={!confirmed} onClick={() => props.onApprove(c)}
+            title={approveBlockReason(props.buttonsEnabled, typed, c.code) ?? "Send this buy"}>
             Approve {c.code}
           </button>
+          {approveBlockReason(props.buttonsEnabled, typed, c.code) && (
+            <p className="why">{approveBlockReason(props.buttonsEnabled, typed, c.code)}</p>
+          )}
         </footer>
       ) : (
         <footer><span className={`status s-${c.status}`}>{cardDone(c)}</span></footer>
@@ -99,9 +104,9 @@ export function CardsPanel(props: {
   const pending = props.cards.filter((c) => c.status === "pending");
   const old = props.cards.filter((c) => c.status !== "pending").slice(-4).reverse();
   return (
-    <section className="panel" aria-label="Confirmation cards">
-      <h3>Confirmation cards {pending.length > 0 && <span className="tag">{pending.length} waiting</span>}</h3>
-      {pending.length === 0 && <p className="hint">No cards waiting. A buy stays here until you type its code.</p>}
+    <section className="panel" aria-label="Buy cards">
+      <h3>Buy cards {pending.length > 0 && <span className="tag">{pending.length} waiting</span>}</h3>
+      {pending.length === 0 && <p className="hint">No buy is waiting. Pick a coin after the search. A card then shows the checks and a two-digit code.</p>}
       {pending.map((c) => <CardView key={c.id} card={c} now={now} {...props} />)}
       {old.length > 0 && (
         <button className="text-btn" onClick={() => setShowOld(!showOld)}>{showOld ? "Hide past cards" : `Show ${old.length} past card${old.length === 1 ? "" : "s"}`}</button>

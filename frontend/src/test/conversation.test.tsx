@@ -19,29 +19,30 @@ function state(): AppState {
     phase: "monitoring",
     modes: { discovery: "replay", research: "cache", ui_buttons: true },
     mandate: { mandate_id: "abc12345ffff", hash: "h", expires_at: "2026-01-01" },
-    mandate_session: { frozen: true, mandate: { body: { budget: { total_budget_usdc: 100, per_trade_cap_usdc: 10 }, risk: { stop_loss_pct: 20 } } } },
+    mandate_session: { frozen: true, mandate: { body: { budget: { total_usdc: 100, per_trade_usdc: 10 }, risk: { stop_loss_pct: 20 } } } },
     candidates: [], research: [], spend: null, topup: null, voice_configured: false,
     engine: { wallet: "w", spent_usdc: 0, cards: [card()], positions: [position()], trades: [] },
   };
 }
 
 describe("trading terminal", () => {
-  it("shows the strategy, the simulation verdict, and the open position", () => {
+  it("shows the step, the check result, and the open position", () => {
     render(<Terminal state={state()} connected />);
-    expect(screen.getByLabelText("Strategy")).toBeTruthy();
-    expect(screen.getByText("monitoring")).toBeTruthy();
-    expect(screen.getByText("allow")).toBeTruthy();
+    expect(screen.getByLabelText("Where you are")).toBeTruthy();
+    expect(screen.getByText("approve")).toBeTruthy();
+    expect(screen.getByText("Passed")).toBeTruthy();
     expect(screen.getAllByText("GATO").length).toBeGreaterThan(0);
     expect(screen.getByText("1")).toBeTruthy();
   });
 
-  it("shows an unset mandate without a card", () => {
+  it("shows unset limits without a card", () => {
     const empty = state();
     empty.mandate = null;
     empty.engine = { wallet: "w", spent_usdc: 0, cards: [], positions: [], trades: [] };
     render(<Terminal state={empty} connected={false} />);
     expect(screen.getByText("not set")).toBeTruthy();
+    expect(screen.getByText("limits")).toBeTruthy();
     expect(screen.getByText("0")).toBeTruthy();
-    expect(screen.queryByText("allow")).toBeNull();
+    expect(screen.queryByText("Passed")).toBeNull();
   });
 });
